@@ -2,7 +2,7 @@
 
 > **Kompletní produkční sada auditních metodik, statických skenerů a globálních pravidel pro AI vývojové asistenty (OpenCode & Google Antigravity).**
 
-Tento repozitář obsahuje ucelenou sadu 10 auditních šablon, rychlý statický analyzátor a striktní procesní pravidla garantující, že AI agent provádí analýzy na základě reálných důkazů (`soubor:řádek`), nezpůsobuje regrese a nepouští se do změn kódu bez předchozího otestování.
+Tento repozitář obsahuje ucelenou sadu 11 auditních šablon, rychlý statický analyzátor a striktní procesní pravidla garantující, že AI agent provádí analýzy na základě reálných důkazů (`soubor:řádek`), nezpůsobuje regrese a nepouští se do změn kódu bez předchozího otestování.
 
 ---
 
@@ -16,18 +16,19 @@ Tento repozitář obsahuje ucelenou sadu 10 auditních šablon, rychlý statick�
 │       ├── SKILL.md                 # Hlavní instrukční soubor pro AI agenty
 │       ├── scripts/
 │       │   └── audit_scan.py        # Rychlý Python skener pro statickou kontrolu
-│       └── references/              # 10 specializovaných auditních šablon
+│       └── references/              # 11 specializovaných auditních šablon
 │           ├── README.md            # Návod k použití a procesní řetězec
 │           ├── 01_bezpecnost.md     # OWASP 2025, Auth, CSRF, CSP, Injekce
 │           ├── 02_databaze.md       # SQL, NoSQL (MongoDB), Redis cache, Fronty
-│           ├── 03_e2e_testovani.md  # E2E testovací záchranná síť, Playwright standard, POM
+│           ├── 03_testovani.md      # Testovací pyramida (Backend Unit/Integrace + Frontend E2E)
 │           ├── 04_vykon.md          # Latence, memory leaky, DOM thrashing, Async
 │           ├── 05_kvalita_kodu.md   # SOLID, DRY, mrtvý kód, architektura
 │           ├── 06_ux_ui.md          # Ergonomie, formuláře, loading states
 │           ├── 07_pristupnost.md    # WCAG 2.2 AA, klávesnice, kontrast
 │           ├── 08_dokumentace.md    # README, API docs, deployment manuál
 │           ├── 09_devops_cicd.md    # GitHub Actions, Docker, secret leakage
-│           └── 10_compliance_privacy.md # GDPR, PII v logách, cookie consent
+│           ├── 10_compliance_privacy.md # GDPR, PII v logách, cookie consent
+│           └── 11_profilovani_sql_dotazu.md # EXPLAIN QUERY PLAN, temp B-tree, indexy, mmap
 └── rules/
     ├── 00_global_rules.md           # Povinné testování & evidence before assertions
     ├── 01_core_protocol.md          # Read -> Understand -> Apply metodika
@@ -36,7 +37,7 @@ Tento repozitář obsahuje ucelenou sadu 10 auditních šablon, rychlý statick�
 
 ---
 
-## 🎯 10 Auditních pilířů
+## 🎯 11 Auditních pilířů
 
 | # | Oblast | Šablona | Hlavní zaměření |
 | :-: | :--- | :--- | :--- |
@@ -44,12 +45,13 @@ Tento repozitář obsahuje ucelenou sadu 10 auditních šablon, rychlý statick�
 | **02** | **DevOps & CI/CD** | [`09_devops_cicd.md`](skills/codebase-audit/references/09_devops_cicd.md) | GitHub Actions, Docker (root vs non-root), secrety v CI, lockfile integrita |
 | **03** | **Databáze & Data** | [`02_databaze.md`](skills/codebase-audit/references/02_databaze.md) | Schéma, cizí klíče, transakce, NoSQL (MongoDB), Redis TTL, RabbitMQ fronty |
 | **04** | **Soukromí & GDPR** | [`10_compliance_privacy.md`](skills/codebase-audit/references/10_compliance_privacy.md) | PII v logách, právo na výmaz, consent gating, audit trail |
-| **05** | **E2E testování** | [`03_e2e_testovani.md`](skills/codebase-audit/references/03_e2e_testovani.md) | Playwright standard, POM, web-first assertions, 100% náhrada manuálního testování |
+| **05** | **Testování (Backend & E2E)** | [`03_testovani.md`](skills/codebase-audit/references/03_testovani.md) | Testovací pyramida, backend unit/integrace, Playwright E2E, eliminace regresí |
 | **06** | **Výkon** | [`04_vykon.md`](skills/codebase-audit/references/04_vykon.md) | Latence backendu, memory leaky, DOM layout thrashing, unblocking event loop |
-| **07** | **Kvalita kódu** | [`05_kvalita_kodu.md`](skills/codebase-audit/references/05_kvalita_kodu.md) | SOLID principy, DRY, mrtvý kód, typová bezpečnost, technický dluh |
-| **08** | **UX & UI** | [`06_ux_ui.md`](skills/codebase-audit/references/06_ux_ui.md) | Navigace, validace formulářů, zpětná vazba, chybová hlášení, empty states |
-| **09** | **Přístupnost (a11y)** | [`07_pristupnost.md`](skills/codebase-audit/references/07_pristupnost.md) | WCAG 2.2 AA, navigace z klávesnice, čtečky obrazovky, barevný kontrast |
-| **10** | **Dokumentace** | [`08_dokumentace.md`](skills/codebase-audit/references/08_dokumentace.md) | README, setup instrukce, API dokumentace, deployment manuál |
+| **07** | **Profilování & Optimalizace SQL** | [`11_profilovani_sql_dotazu.md`](skills/codebase-audit/references/11_profilovani_sql_dotazu.md) | Prováděcí plány (EXPLAIN QUERY PLAN), temp B-tree, mmap, latence 99. percentilu |
+| **08** | **Kvalita kódu** | [`05_kvalita_kodu.md`](skills/codebase-audit/references/05_kvalita_kodu.md) | SOLID principy, DRY, mrtvý kód, typová bezpečnost, technický dluh |
+| **09** | **UX & UI** | [`06_ux_ui.md`](skills/codebase-audit/references/06_ux_ui.md) | Navigace, validace formulářů, zpětná vazba, chybová hlášení, empty states |
+| **10** | **Přístupnost (a11y)** | [`07_pristupnost.md`](skills/codebase-audit/references/07_pristupnost.md) | WCAG 2.2 AA, navigace z klávesnice, čtečky obrazovky, barevný kontrast |
+| **11** | **Dokumentace** | [`08_dokumentace.md`](skills/codebase-audit/references/08_dokumentace.md) | README, setup instrukce, API dokumentace, deployment manuál |
 
 ---
 

@@ -24,7 +24,7 @@
 
 ### Codebase Audit Skill
 - **Location:** `skills/codebase-audit/SKILL.md`
-- **Audit References:** `skills/codebase-audit/references/` (01 to 10 covering Security, DB, Tests, Performance, Code Quality, UX/UI, Accessibility, Docs, DevOps, Compliance).
+- **Audit References:** `skills/codebase-audit/references/` (01 to 11 covering Security, DB, Tests, Performance, SQL Profiling & Optimization, Code Quality, UX/UI, Accessibility, Docs, DevOps, Compliance).
 - **Static Scanner:**
   ```bash
   python skills/codebase-audit/scripts/audit_scan.py <project_root>
