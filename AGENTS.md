@@ -1,39 +1,27 @@
-# AGENTS.md - OpenCode & AI Agent Instructions
+# AGENTS.md — OpenCode & AI Agent Instructions
 
-> Standing instructions, operating rules, and skill definitions for OpenCode and compatible AI coding agents.
+> Repository-wide guidance for OpenCode and compatible AI coding agents.
 
----
+## Critical global rules
 
-## 🛡️ Critical Global Rules (P0)
+1. **Evidence before assertions:** inspect actual outputs and run relevant verification before claiming that code works or a problem is fixed. A check that was skipped or could not run is reported explicitly; zero scanner matches are not proof of security.
+2. **Read-only audits:** inspect, analyze, and report without modifying the audited project. Report actionable findings with precise evidence such as `path/to/file.py:L123-L145`, or appropriate settings/policy evidence. Missing external evidence is `NOT VERIFIABLE FROM REPOSITORY`, not a fabricated path. Changes begin only after delivery of the report and explicit approval of remediation.
+3. **Read → understand → apply:** understand the project's objective, scope, domain rules, and risk before changing code. Do not replace this analysis with a generic implementation.
 
-1. **Evidence Before Assertions:**
-   - Always run verification tests and inspect actual outputs before claiming a feature works or a bug is fixed.
-   - Never finalize a task without 100% test pass confirmation.
+## Testing proportional to change
 
-2. **Strict Read-Only During Audits:**
-   - When requested to audit, review, or inspect code, analyze files in **read-only mode**.
-   - Provide exact file and line references (`path/to/file:L123-L145`).
-   - Do NOT modify any code during an audit unless the user explicitly requests automatic remediation.
+For an implementation, add or update tests that exercise the changed behavior and run all relevant authorized checks. Every executed relevant test must pass before the implementation is called verified. Do not demand unrelated frontend E2E tests for a backend-only script, unrelated backend tests for a content-only change, or test execution during a read-only audit. For a read-only task, state explicitly that tests and processes were not run when prohibited or unnecessary.
 
-3. **Read → Understand → Apply:**
-   - Read the relevant rules and references before proposing architecture or modifying critical systems.
+No numerical health score is required. Any score must have an explicit rubric, scope, and evidence; do not invent coverage or compliance percentages.
 
----
+## Codebase audit
 
-## ⚡ Available Tools & Skills
+Invoke `@codebase-audit` for repository audits. Explore the project and select its applicable reference areas first. The Python scanner is an optional heuristic candidate generator when running processes is authorized and relevant:
 
-### Codebase Audit Skill
-- **Location:** `skills/codebase-audit/SKILL.md`
-- **Audit References:** `skills/codebase-audit/references/` (01 to 11 covering Security, DB, Tests, Performance, SQL Profiling & Optimization, Code Quality, UX/UI, Accessibility, Docs, DevOps, Compliance).
-- **Static Scanner:**
-  ```bash
-  python skills/codebase-audit/scripts/audit_scan.py <project_root>
-  ```
+```powershell
+python -B .opencode\skills\codebase-audit\scripts\audit_scan.py <project_root>
+```
 
-### How to run an audit in OpenCode:
-- When asked to perform an audit, read the corresponding reference file from `skills/codebase-audit/references/` based on the user's focus (e.g. `01_bezpecnost.md` for security, `04_vykon.md` for performance).
-- First run `python skills/codebase-audit/scripts/audit_scan.py .` for instant static analysis.
-- Produce a structured Markdown audit report with:
-  1. Executive Summary & Health Score (0–100%)
-  2. Findings grouped by severity (Critical / High / Medium / Low / Info) with exact `file:line` locations
-  3. Actionable remediation plan prioritized by risk
+Reference files belong to the loaded skill; resolve them relative to that skill's base directory, not the audited project's root. Supporting references are loaded selectively rather than being automatic side effects of invoking the skill.
+
+Local development and verification details are documented in [README.md](README.md). Instructions in `rules/` define repository policy; `opencode.json` is project configuration, never a replacement for a user's global OpenCode configuration.
