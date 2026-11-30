@@ -26,13 +26,53 @@ Projektový skill je v tomto repozitáři objeven nativně pod ID `codebase-audi
 
 V jiném projektu lze složku `.opencode/skills/codebase-audit` zkopírovat pouze do dosud nepoužitého cíle `.opencode/skills/codebase-audit`. Pokud cíl existuje, nepřepisuj jej příkazem `Copy-Item -Force`; nejprve zjisti jeho vlastnictví a použij spravovanou aktualizaci. `opencode.json` z repozitáře je projektová konfigurace — **nikdy jej nekopíruj přes globální `opencode.json(c)`**.
 
+```powershell
+# PowerShell: bezpečné ruční přidání do nepoužitého cíle
+$source = 'C:\cesta\codebase-audit-framework\.opencode\skills\codebase-audit'
+$destination = 'C:\cesta\projekt\.opencode\skills\codebase-audit'
+if (Test-Path -LiteralPath $destination) { throw 'Cíl již existuje; nepřepisuj cizí skill.' }
+New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+Copy-Item -LiteralPath $source -Destination $destination -Recurse
+```
+
+```bash
+# Bash: stejně bezpečné ruční přidání do nepoužitého cíle
+set -euo pipefail
+source="$HOME/cesta/codebase-audit-framework/.opencode/skills/codebase-audit"
+destination="$HOME/cesta/projekt/.opencode/skills/codebase-audit"
+[ ! -e "$destination" ] || { echo 'Cíl již existuje' >&2; exit 1; }
+mkdir -p "$(dirname "$destination")"
+cp -R "$source" "$destination"
+```
+
 Globální instalace zachovává cizí nastavení i instrukce. Používá označený blok v globálním `AGENTS.md` a vlastněný skill v `~/.config/opencode/skills/codebase-audit`. Spravovaný PowerShell installer a jeho sandbox testy jsou součástí revizované integrace; vždy nejprve spusť náhled:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1
 ```
 
-Pouze explicitní `-Apply` zapisuje. Odinstalace má stejný náhledový výchozí režim a ke změně vyžaduje `-Uninstall -Apply`; `opencode.json(c)` instalátor nemění.
+Pouze explicitní `-Apply` zapisuje. Odinstalace má stejný náhledový výchozí režim a ke změně vyžaduje `-Uninstall -Apply`; `opencode.json(c)` ani ostatní cizí soubory instalátor nemění.
+
+```powershell
+# Pouze náhled bez zápisů
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1
+
+# Instalace nebo plánovaná aktualizace
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1 -Apply
+
+# Náhled a samotná odinstalace
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1 -Uninstall
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1 -Uninstall -Apply
+```
+
+Vstupní wrapper předává operace Python 3.10+ stdlib enginu `scripts/install_opencode.py`. Všechny kandidátské payloady se nejprve porovnají proti manifestu a kontrola vlastnictví pokrývá celý skill strom, nikoli jen existenci adresáře.
+
+- `Apply` přidává pouze managed blok do globálního `AGENTS.md`; všechny tři pravidlové dokumenty zachovává v bloku podle jejich zdrojových bajtů. Původní prefix/suffix souboru, BOM, CRLF/LF i stav bez koncového newline se dohledají a zachovají. Existující nebo nevalidní UTF-16 vstup se odmítne, nikoli automaticky překóduje.
+- Opětovné spuštění beze změn nevytváří novou transakci. Aktualizace maže jen soubory, které byly v předchozím manifestu a souhlasí s jeho hašem. Chybějící managed soubor nebo blok se opraví jen proti platnému manifestu a ownership důkazům; modifikovaný či nepopsaný extra soubor transakci zablokuje.
+- Odinstalace odstraní jen byte-souhlasící skill payload a managed blok. Jakýkoli drift, extra soubor, upravená AGENTS baseline nebo chybějící payload znamená celkové přerušení před mutací.
+- Před každým zápisem se znovu kontroluje identita cíle i ancestor/reparse hranice. U existujících souborů se ověření očekávaných bajtů a zápis váže kooperativním file lockem, aby cíl nemohl být bezhlavě přepsán mezi plánem a commitem. Nejde o slib ochrany proti procesu či administrátorovi, který záměrně obchází filesystem locks; i odmítnutí nebo rollback má kontrolu konfliktu. Změnu zaznamenanou po povolení rollbacku nepřepíše.
+- `.codebase-audit-framework` obsahuje hash manifest, transaction journaly a lokální zálohy. `UNINSTALLED` a historie se po odinstalaci zachovají; nová instalace ovšem začíná jako nová transakce. U `ROLLBACK_CONFLICT` další spuštění vyžaduje manuální dohledání stavu, ne slepé přepsání.
+- Reparse test je na Windows pouze v unikátním `caf-installer-test-*` rootu. Veřejné přepínače `-Test*` slouží výhradně pro izolované sandbox failure injection testy, ne pro normální globální instalaci.
 
 ## Volitelný heuristický skener
 

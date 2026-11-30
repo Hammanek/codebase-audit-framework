@@ -44,6 +44,7 @@ class ManifestSupportTests(unittest.TestCase):
             text=True,
             capture_output=True,
             check=False,
+            timeout=30,
         )
 
     def test_generator_produces_deterministic_exact_owned_hashes(self):
