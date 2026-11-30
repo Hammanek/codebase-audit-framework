@@ -9,6 +9,10 @@ param(
     [string]$TestFailurePhase = 'FileCommit',
     [switch]$TestModifyAgentsAfterPlan,
     [switch]$TestModifyAgentsDuringLockedRead,
+    [switch]$TestContinueAfterLockedReadWrite,
+    [switch]$TestModifyPayloadDuringDelete,
+    [switch]$TestModifyStateAfterPlan,
+    [switch]$TestModifyBaselineAfterPlan,
     [switch]$TestFailRollback,
     [switch]$TestCreateReparseAfterPlan,
     [string]$TestRoot = ''
@@ -28,6 +32,10 @@ if ($TestFailureAfterWrites -ge 0) {
 $arguments += @('--test-failure-phase', $TestFailurePhase)
 if ($TestModifyAgentsAfterPlan) { $arguments += '--test-modify-agents-after-plan' }
 if ($TestModifyAgentsDuringLockedRead) { $arguments += '--test-modify-agents-during-locked-read' }
+if ($TestContinueAfterLockedReadWrite) { $arguments += '--test-continue-after-locked-read-write' }
+if ($TestModifyPayloadDuringDelete) { $arguments += '--test-modify-payload-during-delete' }
+if ($TestModifyStateAfterPlan) { $arguments += '--test-modify-state-after-plan' }
+if ($TestModifyBaselineAfterPlan) { $arguments += '--test-modify-baseline-after-plan' }
 if ($TestFailRollback) { $arguments += '--test-fail-rollback' }
 if ($TestCreateReparseAfterPlan) { $arguments += '--test-create-reparse-after-plan' }
 if ($TestRoot) { $arguments += @('--test-root', $TestRoot) }

@@ -141,7 +141,7 @@ def _python_findings(content, relative_path):
         shell = keywords.get("shell")
         if isinstance(shell, ast.Constant) and bool(shell.value):
             add("SEC-SHELL", "CRITICAL", "Command Injection", node.lineno,
-                "shell=True used; trace input trust (candidate, not proven command injection).")
+                "truthy literal shell value used; trace input trust (candidate, not proven command injection).")
         expanded_options = any(keyword.arg is None for keyword in node.keywords)
         has_timeout = "timeout" in keywords
         none_timeout = isinstance(keywords.get("timeout"), ast.Constant) and keywords["timeout"].value is None
@@ -273,6 +273,8 @@ def _docker_findings(content, relative_path):
             else:
                 current = ("missing", line_number)
             current_alias = alias_match.group(1).lower() if alias_match else None
+            if current_alias:
+                stage_users[current_alias] = current
         elif instruction == "USER":
             value = arguments.strip().split(maxsplit=1)[0] if arguments.strip() else ""
             user = value.split(":", 1)[0].lower()

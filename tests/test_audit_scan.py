@@ -199,6 +199,7 @@ process.Popen("example", shell="yes", timeout=2)
         self.assertEqual(missing["location"], "commands.py:2")
         self.assertNotIn("proven injection", missing["desc"])
         shell = next(item for item in result.findings if item["id"] == "SEC-SHELL")
+        self.assertIn("truthy literal", shell["desc"])
         self.assertIn("trace input trust", shell["desc"])
 
     def test_subprocess_aliases_supported_calls_and_expanded_options(self):
@@ -341,6 +342,19 @@ FROM unsafe
 ''')
         result = audit_scan.scan(self.root)
         self.assertEqual(self.ids(result), ["OPS-DOCKER-ROOT"])
+
+    def test_multi_stage_aliases_retain_inherited_user_state(self):
+        for user, expected_id in (("app", None), ("1000:1000", None), ("root", "OPS-DOCKER-ROOT"), ("${APP_USER}", "OPS-DOCKER-USER-UNKNOWN")):
+            with self.subTest(user=user):
+                self.write("Dockerfile", f'''\
+FROM example AS first
+USER {user}
+FROM first AS second
+FROM second
+''')
+                result = audit_scan.scan(self.root)
+                expected = [] if expected_id is None else [expected_id]
+                self.assertEqual(self.ids(result), expected)
 
     def test_variable_user_is_unknown_not_pass_or_proven_root(self):
         for value in ("${APP_USER}", "$APP_USER"):

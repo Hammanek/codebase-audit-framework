@@ -85,7 +85,7 @@ class DocumentationContractTests(unittest.TestCase):
     def test_sql_audit_is_fail_closed_and_engine_specific(self):
         text = self.text("11_profilovani_sql_dotazu.md")
         safe = self.section(text, "Výchozí povolené operace")
-        self.expect(safe, "EXPLAIN QUERY PLAN", "EXPLAIN", "read-only", "SQLite")
+        self.expect(safe, "EXPLAIN QUERY PLAN", "EXPLAIN", "read-only", "SQLite", "disposable", "non-production")
         self.assertNotIn("EXPLAIN ANALYZE", safe)
         self.assertNotRegex(safe, r"PRAGMA\s+(?:journal_mode|mmap_size|cache_size|temp_store|synchronous)\s*=")
         self.expect(

@@ -12,7 +12,7 @@ Uveď `observed`, `measured`, `calculated`, `inferred`, `settings/policy`, `NOT 
 
 ## Výchozí povolené operace
 
-Pouze zdrojově identifikovaný a důvodně bezpečný SELECT lze zkontrolovat v **read-only** připojení na schváleném prostředí:
+Pouze zdrojově identifikovaný a důvodně bezpečný SELECT lze zkontrolovat v **read-only připojení ke schválenému read-only, disposable, non-production fixture**:
 
 - PostgreSQL **`EXPLAIN`** bez analyze, pokud je dotaz a použité funkce/planner behavior ověřený bez nepovolených efektů;
 - SQLite **`EXPLAIN QUERY PLAN`**, nikoli automatické nahrazení syntaxí jiného engine;

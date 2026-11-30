@@ -2,7 +2,7 @@
 
 ## Cíl
 
-Použij pouze pro backend, desktop či Windows/native operaci se souborovým systémem, procesy, Shell/cleanup nebo systémovým nástrojem. Tato reference **nahrazuje ani neředukuje** obecnou 04; doplňuje ji o celkovou pipeline, bezpečnostní fresh gates a auditu výsledku, nikoli o univerzální počet workerů.
+Použij pouze pro backend, desktop či Windows/native operaci se souborovým systémem, procesy, Shell/cleanup nebo systémovým nástrojem. Tato reference **nenahrazuje ani nezmenšuje rozsah obecné 04**; doplňuje ji o celkovou pipeline, bezpečnostní fresh gates a auditu výsledku, nikoli o univerzální počet workerů.
 
 Referenční mechanismus vychází ze samostatně ověřeného rozšíření **performance-profiling 1.1.2 / backend-windows.md**. Není to schválení k úpravě W11 Deep Cleaner ani měření reálného Temp/Recycle Bin. Pro projekt bez této plochy označ `N/A`.
 
@@ -32,7 +32,7 @@ Stejný helper nebo podobný tree walk nedokazuje redundantnost. Capture, whole-
 
 ### 2. Konkrétní místa u W11 cleanup operace
 
-- U **permanent ordinary-file capture** spočítej **full content reads** (a SHA bytes během capture). Dvě kompletní čtení přímo ve stejné capture větvi jsou kandidát na jednu inicialováno-full-fidelity evidence, nikoli důvod k odstranění pozdější fresh identity kontroly.
+- U **permanent ordinary-file capture** spočítej **full content reads** (a SHA bytes během capture). Dvě kompletní čtení přímo ve stejné capture větvi jsou kandidát na sdílení jednoho úplného evidence objektu na požadované úrovni. Zachovej ověřenou canonical identitu a následnou fresh identity kontrolu před mutací; toto není důvod k jejímu odstranění.
 - U generic strict directories rozliš chráněné potomky, volatility/disappearance, canonical reparse/ancestor a remaining-size audit. Nespojuj několik `stat`/reparse/tree walks podle jejich podobného názvu. U Temp hlídej lexical path shortcuts jako nedostatečnou náhradu canonical identity.
 - Sekvenční nezávislé read-only evidence (sizing/path capture/global preflight) porovnej s omezeným 1/2/4… worker kandidátem až podle měření. Stejná **final mutation authorization** zůstane pro každý vybraný cíl čerstvá. Nezačni maximálním číslem: „16 workers“ není konstanta rychlosti ke každému disku/cíli.
 - U Shell recycle zaznamenej počet Shell calls a zda má adapter multi-path variantu. Sleduj per-path identity/přesun/result; náročný Shell call není nutně největší časem pokud dominuje capture/hash nebo lock contention.
@@ -47,7 +47,7 @@ Neruš ownership lock kolem dlouhého capture I/O bez náhrady rezervace zachov�
 ### 4. Deterministické experimenty a read-only bounded concurrency
 
 - Nejprve porovnej benign single content evidence proti duplicitní capture; test identity/bytes/failure/file recreate, ne jen selektivní steady benign.
-- Kandidátní workers dostaňte původní input index, vlastní error precedence a indexové slots. Používané read-only evidence nemají kvůli cancellation-completion vypadat jako accepted net-current snapshot. Terminál mutation začne až všichni started workers dokončí/join.
+- Kandidátní workers dostaňte původní input index, vlastní error precedence a indexové slots. Výsledky read-only workers po cancel/drain nepovažuj automaticky za přijatý aktuální snapshot; čas pořízení a zpracování je součást důkazu. Samotná mutace začne až po dokončení a join všech started workers.
 - Při chybě/cancel už nerozesílej novou skupinu; zkus cancel pending, **drain**/join started. Record submitted/started/drained/CANCELLED_PENDING/OBSERVED_DRAINED/NOT_SUBMITTED. `Future.cancel() == True` neznamená vykonaná práce, `False` nebo potvrzený běh nesmí být „unattempted“. Ordered post-join reduction dodrží precedence předchozího input erroru, ne první exception podle času.
 - Parallelism na delete nebo per-item recycled sloty nezaváděj jako extrapolace read-only rychlosti. Safe traversal/mutation fresh reparse identity+ancestor a typical locked/missing/recreated/replaced testy musí zůstat.
 
@@ -65,6 +65,6 @@ Připrav ekvivalentní disposable fixtures s many small/few big files, batch hra
 - `PERF-WIN-XX`, source `soubor:řádek`, phase, evidence kind, fixture isolation a failure model. Zvlášť fresh required identity no-follow/reparse/process guard, které nejsou redundantním kandidátem.
 - Kandidátní experiment s exact per-path/mutation gate, selection cancellation audit, equivalent batch results, volume/in-flight bound, owner-exclusive behavior a bounded retry/timeout. Mezi „I/O reduced“ a „actual faster“ rozliš předpoklady a měření.
 - Before/current: fixture category/count/bytes, selected workers (samé optimized algoritmy), vars/cache controls, elapsed+phase/CPU/memory/tail, passed result-equivalence a specific mutate-boundary tests. Udej limitace fake/fixture **warm** vs. actual cold impact.
-- Prioritní dávka nejčastěji read-only bounded experiment/nešizený duplicate benign capture; širší filesystem rewrite nebo nebezpečný parallel write až nové schválení. Effort/expected impact je estimate, ne garance.
+- Prioritní dávka obvykle obsahuje omezený read-only experiment; kandidát na sloučení duplicitních benign capture vyžaduje samostatný důkaz ekvivalence. Širší filesystem rewrite nebo nebezpečný parallel write vyžaduje nové schválení. Effort/expected impact je odhad, ne garance.
 
 Report předej a čekej. Nespouštěj W11 optimalizace, real cleanup nebo DISM touto instrukcí a neslíb přesný percent improvement bez ověření celého operation contractu.

@@ -677,7 +677,165 @@ Invoke-Test 'A write after expected-byte verification cannot silently replace AG
     finally { Remove-TestSandbox $s.TestRoot }
 }
 
-if ($script:Failed -gt 0) {
+Invoke-Test 'Appending after verification survives a shrinking AGENTS replacement' {
+    $s = New-TestSandbox
+    try {
+        $null = Complete-FreshFixture $s
+        $agentsBefore = [IO.File]::ReadAllBytes((Join-Path $s.ConfigRoot 'AGENTS.md'))
+        $rulePath = Join-Path $s.SourceRoot 'rules/00_global_rules.md'
+        $originalRuleLength = (Get-Item -LiteralPath $rulePath).Length
+        [IO.File]::WriteAllText($rulePath, "# Reduced fixture rule`n")
+        Invoke-SourceManifestGeneration $s
+        $result = Invoke-Installer $s @(
+            '-ConfigRoot', $s.ConfigRoot, '-Apply', '-TestRoot', $s.TestRoot,
+            '-TestModifyAgentsDuringLockedRead', '-TestContinueAfterLockedReadWrite'
+        )
+        Assert-True ($result.ExitCode -ne 0) 'Shrinking replacement silently discarded a concurrent append'
+        Assert-True ($result.Output.Contains('after-expected-read')) "Shrinking race hook was not reached: $($result.Output)"
+        $agentsPath = Join-Path $s.ConfigRoot 'AGENTS.md'
+        $current = [IO.File]::ReadAllText($agentsPath)
+        if ($result.Output.Contains('blocked concurrent writer')) {
+            Assert-True ([Convert]::ToBase64String([IO.File]::ReadAllBytes($agentsPath)) -eq [Convert]::ToBase64String($agentsBefore)) 'Blocked concurrent write still changed AGENTS'
+        }
+        else {
+            Assert-True ($current.EndsWith("LATER-WRITE-AFTER-EXPECTED-READ`n")) 'An allowed later append did not survive'
+        }
+        Assert-True ($current.Contains('Test-owned baseline')) 'The unrelated AGENTS baseline was lost'
+        Assert-True ($originalRuleLength -gt 100) 'Fixture did not shrink a substantial managed block section'
+    }
+    finally { Remove-TestSandbox $s.TestRoot }
+}
+
+Invoke-Test 'A concurrent payload write cannot be silently deleted by uninstall' {
+    $s = New-TestSandbox
+    try {
+        $null = Complete-FreshFixture $s
+        $stateBefore = Read-Hash (Join-Path $s.ConfigRoot '.codebase-audit-framework/state.json')
+        $payload = Join-Path $s.ConfigRoot 'skills/codebase-audit/SKILL.md'
+        $payloadBefore = [IO.File]::ReadAllBytes($payload)
+        $result = Invoke-Installer $s @(
+            '-ConfigRoot', $s.ConfigRoot, '-Uninstall', '-Apply', '-TestRoot', $s.TestRoot,
+            '-TestModifyPayloadDuringDelete'
+        )
+        Assert-True ($result.ExitCode -ne 0) 'Uninstall silently deleted a concurrent payload write'
+        if ($result.Output.Contains('blocked concurrent delete writer')) {
+            Assert-True ([Convert]::ToBase64String([IO.File]::ReadAllBytes($payload)) -eq [Convert]::ToBase64String($payloadBefore)) 'Blocked delete writer still changed the payload'
+            Test-PayloadMatches $s
+        }
+        else {
+            Assert-True ($result.Output.Contains('payload changed immediately before delete')) "Delete race hook was not reached: $($result.Output)"
+            Assert-True ([IO.File]::ReadAllText($payload).EndsWith("LATER-WRITE-BEFORE-DELETE`n")) 'Later payload content was lost during delete'
+        }
+        Assert-True ((Read-Hash (Join-Path $s.ConfigRoot '.codebase-audit-framework/state.json')) -eq $stateBefore) 'Delete race changed installed state'
+    }
+    finally { Remove-TestSandbox $s.TestRoot }
+}
+
+Invoke-Test 'State changed after planning is preserved and aborts commit' {
+    $s = New-TestSandbox
+    try {
+        $null = Complete-FreshFixture $s
+        $statePath = Join-Path $s.ConfigRoot '.codebase-audit-framework/state.json'
+        $stateBefore = [IO.File]::ReadAllBytes($statePath)
+        [IO.File]::AppendAllText((Join-Path $s.SourceRoot 'rules/00_global_rules.md'), "`nState race fixture`n")
+        Invoke-SourceManifestGeneration $s
+        $result = Invoke-Installer $s @(
+            '-ConfigRoot', $s.ConfigRoot, '-Apply', '-TestRoot', $s.TestRoot,
+            '-TestModifyStateAfterPlan'
+        )
+        Assert-True ($result.ExitCode -ne 0) 'Late state change was accepted as replacement input'
+        Assert-True ($result.Output.Contains('modified state between plan and commit')) "State race hook was not reached: $($result.Output)"
+        $current = [IO.File]::ReadAllBytes($statePath)
+        $expected = $stateBefore + [Text.Encoding]::UTF8.GetBytes("`nLATE-STATE-CHANGE`n")
+        Assert-True ([Convert]::ToBase64String($current) -eq [Convert]::ToBase64String($expected)) 'Late state bytes were overwritten'
+        Test-PayloadMatches $s
+    }
+    finally { Remove-TestSandbox $s.TestRoot }
+}
+
+Invoke-Test 'AGENTS baseline changed after planning is preserved and aborts commit' {
+    $s = New-TestSandbox
+    try {
+        $null = Complete-FreshFixture $s
+        $baselinePath = Join-Path $s.ConfigRoot '.codebase-audit-framework/agents-base/prefix.bin'
+        $baselineBefore = [IO.File]::ReadAllBytes($baselinePath)
+        [IO.File]::AppendAllText((Join-Path $s.SourceRoot 'rules/00_global_rules.md'), "`nBaseline race fixture`n")
+        Invoke-SourceManifestGeneration $s
+        $result = Invoke-Installer $s @(
+            '-ConfigRoot', $s.ConfigRoot, '-Apply', '-TestRoot', $s.TestRoot,
+            '-TestModifyBaselineAfterPlan'
+        )
+        Assert-True ($result.ExitCode -ne 0) 'Late baseline change was accepted as replacement input'
+        Assert-True ($result.Output.Contains('modified baseline between plan and commit')) "Baseline race hook was not reached: $($result.Output)"
+        $current = [IO.File]::ReadAllBytes($baselinePath)
+        $expected = $baselineBefore + [Text.Encoding]::UTF8.GetBytes("`nLATE-BASELINE-CHANGE`n")
+        Assert-True ([Convert]::ToBase64String($current) -eq [Convert]::ToBase64String($expected)) 'Late baseline bytes were overwritten'
+        Test-PayloadMatches $s
+    }
+    finally { Remove-TestSandbox $s.TestRoot }
+}
+
+Invoke-Test 'An empty unmanaged skill root is not adopted' {
+    $s = New-TestSandbox
+    try {
+        $skillRoot = Join-Path $s.ConfigRoot 'skills/codebase-audit'
+        $null = New-Item -ItemType Directory -Path $skillRoot -Force
+        $result = Invoke-Installer $s @('-ConfigRoot', $s.ConfigRoot, '-Apply')
+        Assert-True ($result.ExitCode -ne 0) 'Empty unmanaged skill root was adopted'
+        Assert-True ($result.Output.Contains('unmanaged')) "Empty-root collision lacked diagnostic: $($result.Output)"
+        Assert-True (Test-Path -LiteralPath $skillRoot -PathType Container) 'Empty unmanaged root was removed'
+        Test-NoDirectory (Join-Path $s.ConfigRoot '.codebase-audit-framework')
+    }
+    finally { Remove-TestSandbox $s.TestRoot }
+}
+
+Invoke-Test 'Unexpected empty skill directories block Apply and uninstall' {
+    foreach ($operation in @('Apply', 'Uninstall')) {
+        $s = New-TestSandbox
+        try {
+            $null = Complete-FreshFixture $s
+            $extraDirectory = Join-Path $s.ConfigRoot 'skills/codebase-audit/references/user-local-empty'
+            $null = New-Item -ItemType Directory -Path $extraDirectory
+            $arguments = @('-ConfigRoot', $s.ConfigRoot, '-Apply')
+            if ($operation -eq 'Uninstall') { $arguments += '-Uninstall' }
+            $result = Invoke-Installer $s $arguments
+            Assert-True ($result.ExitCode -ne 0) "$operation ignored an unexpected empty directory"
+            Assert-True ($result.Output.Contains('directory')) "$operation lacked extra-directory diagnostic: $($result.Output)"
+            Assert-True (Test-Path -LiteralPath $extraDirectory -PathType Container) "$operation removed an unexpected empty directory"
+            Test-PayloadMatches $s
+        }
+        finally { Remove-TestSandbox $s.TestRoot }
+    }
+}
+
+Invoke-Test 'Backslash traversal in installed ownership cannot escape ConfigRoot' {
+    foreach ($operation in @('Apply', 'Uninstall')) {
+        $s = New-TestSandbox
+        try {
+            $null = Complete-FreshFixture $s
+            $sentinel = Join-Path $s.TestRoot 'outside-sentinel.bin'
+            [IO.File]::WriteAllBytes($sentinel, [Text.Encoding]::ASCII.GetBytes('outside-must-survive'))
+            $skillRoot = Join-Path $s.ConfigRoot 'skills/codebase-audit'
+            Remove-Item -LiteralPath $skillRoot -Recurse -Force
+            $state = Read-State $s
+            $state.installed_manifest = [pscustomobject]@{
+                'x\..\..\..\outside-sentinel.bin' = ('0' * 64)
+            }
+            [IO.File]::WriteAllText(
+                (Join-Path $s.ConfigRoot '.codebase-audit-framework/state.json'),
+                ($state | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false)
+            )
+            $arguments = @('-ConfigRoot', $s.ConfigRoot, '-Apply')
+            if ($operation -eq 'Uninstall') { $arguments += '-Uninstall' }
+            $result = Invoke-Installer $s $arguments
+            Assert-True ($result.ExitCode -ne 0) "$operation accepted an escaping installed ownership path: $($result.Output)"
+            Assert-True ([IO.File]::ReadAllText($sentinel) -eq 'outside-must-survive') "$operation modified the outside sentinel"
+        }
+        finally { Remove-TestSandbox $s.TestRoot }
+    }
+}
+
+if ($script:Failed -gt 0 -or $script:Skipped -gt 0) {
     Write-Output "[FAIL] Installer suite: $($script:Passed) passed, $($script:Failed) failed, $($script:Skipped) skipped"
     exit 1
 }

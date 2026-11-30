@@ -68,9 +68,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1
 Vstupní wrapper předává operace Python 3.10+ stdlib enginu `scripts/install_opencode.py`. Všechny kandidátské payloady se nejprve porovnají proti manifestu a kontrola vlastnictví pokrývá celý skill strom, nikoli jen existenci adresáře.
 
 - `Apply` přidává pouze managed blok do globálního `AGENTS.md`; všechny tři pravidlové dokumenty zachovává v bloku podle jejich zdrojových bajtů. Původní prefix/suffix souboru, BOM, CRLF/LF i stav bez koncového newline se dohledají a zachovají. Existující nebo nevalidní UTF-16 vstup se odmítne, nikoli automaticky překóduje.
-- Opětovné spuštění beze změn nevytváří novou transakci. Aktualizace maže jen soubory, které byly v předchozím manifestu a souhlasí s jeho hašem. Chybějící managed soubor nebo blok se opraví jen proti platnému manifestu a ownership důkazům; modifikovaný či nepopsaný extra soubor transakci zablokuje.
+- Opětovné spuštění beze změn nevytváří novou transakci. Aktualizace maže jen soubory, které byly v předchozím manifestu a souhlasí s jeho hašem. Chybějící managed soubor nebo blok se opraví jen proti platnému manifestu a ownership důkazům; modifikovaný či nepopsaný extra soubor nebo adresář transakci zablokuje. Prázdný existující skill root bez validního ownership stavu se nikdy neadoptuje.
 - Odinstalace odstraní jen byte-souhlasící skill payload a managed blok. Jakýkoli drift, extra soubor, upravená AGENTS baseline nebo chybějící payload znamená celkové přerušení před mutací.
-- Před každým zápisem se znovu kontroluje identita cíle i ancestor/reparse hranice. U existujících souborů se ověření očekávaných bajtů a zápis váže kooperativním file lockem, aby cíl nemohl být bezhlavě přepsán mezi plánem a commitem. Nejde o slib ochrany proti procesu či administrátorovi, který záměrně obchází filesystem locks; i odmítnutí nebo rollback má kontrolu konfliktu. Změnu zaznamenanou po povolení rollbacku nepřepíše.
+- Před každým zápisem se znovu kontroluje identita cíle i ancestor/reparse hranice. U existujících souborů se ověří očekávané bajty a file identity pod deny-write handlem na Windows a whole-file `flock` na POSIX; náhrada probíhá z ověřeného same-volume staging přes Windows `ReplaceFileW` s write-through, jinde přes `os.replace`. Smazání ověřuje očekávaný obsah pod stejnou hranicí. State a uložená AGENTS baseline používají snapshot z plánování, nikoli později znovu načtené neověřené bajty. Nejde o slib ochrany proti procesu či administrátorovi obcházejícímu filesystem pravidla ani o multi-file crash transakci; atomicita jednoho souboru a rollback handled exceptions jsou oddělené. Zbývající OS race mezi poslední kontrolou a názvovou operací a nepodporované filesystem operace selžou uzavřeně podle dostupných kontrol. Rollback detekuje konflikt a pozdější obsah nepřepíše.
 - `.codebase-audit-framework` obsahuje hash manifest, transaction journaly a lokální zálohy. `UNINSTALLED` a historie se po odinstalaci zachovají; nová instalace ovšem začíná jako nová transakce. U `ROLLBACK_CONFLICT` další spuštění vyžaduje manuální dohledání stavu, ne slepé přepsání.
 - Reparse test je na Windows pouze v unikátním `caf-installer-test-*` rootu. Veřejné přepínače `-Test*` slouží výhradně pro izolované sandbox failure injection testy, ne pro normální globální instalaci.
 
@@ -97,7 +97,7 @@ Rozhraní `scan_project(root_path)` zůstává kompatibilní se seznamem nález�
 
 ## Vývoj a ověření
 
-Python 3.10+ a PowerShell bez balíčkových závislostí. Testy běží na dočasných souborech a sandboxovaném `ConfigRoot`, nikdy nejprve proti skutečné globální konfiguraci.
+Python 3.10+ a PowerShell bez balíčkových závislostí. Testy běží na dočasných souborech a sandboxovaném `ConfigRoot`, nikdy nejprve proti skutečné globální konfiguraci. Release sandbox vyžaduje nula failed i nula skipped; jakýkoli skip vrací nonzero, protože neprovedený reparse fixture se nesmí vydávat za ověřenou bezpečnostní kontrolu.
 
 ```powershell
 python -B -m unittest discover -s tests -p "test_*.py" -v

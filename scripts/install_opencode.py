@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 SCHEMA_VERSION = 1
@@ -76,8 +77,8 @@ def canonical(path):
 
 
 def contained(root, target, allow_root=False):
-    root = Path(root)
-    target = Path(target)
+    root = Path(os.path.abspath(os.fspath(root)))
+    target = Path(os.path.abspath(os.fspath(target)))
     if allow_root and target == root:
         return target
     if not target.is_relative_to(root) or target == root:
@@ -98,6 +99,8 @@ def relative(root, path):
 
 
 def source_path(root, relative_path):
+    if not isinstance(relative_path, str) or any(char in relative_path for char in ("\\", ":", "\0")):
+        raise RuntimeError(f"Unsafe manifest source path: {relative_path}")
     path = PurePosixPath(relative_path)
     if path.is_absolute() or ".." in path.parts or relative_path != path.as_posix():
         raise RuntimeError(f"Unsafe manifest source path: {relative_path}")
@@ -152,12 +155,13 @@ def validate_manifest(source_root):
     return source_root, manifest, skill_root
 
 
-def get_tree_files(root):
+def get_tree_entries(root):
     """Read only names/hashes after rejecting links before descent."""
-    result = {}
+    files = {}
+    directories = set()
     root = Path(root)
     if not root.exists():
-        return result
+        return files, directories
     if not root.is_dir():
         raise RuntimeError(f"Expected a directory: {root}")
     assert_no_reparse(root)
@@ -166,13 +170,28 @@ def get_tree_files(root):
         for entry in sorted(directory.iterdir(), key=lambda item: item.name):
             assert_no_reparse(entry)
             if entry.is_dir():
+                directories.add(relative(root, entry))
                 visit(entry)
             elif entry.is_file():
-                result[relative(root, entry)] = file_hash(entry)
+                files[relative(root, entry)] = file_hash(entry)
             else:
                 raise RuntimeError(f"Unsupported filesystem entry: {entry}")
 
     visit(root)
+    return files, directories
+
+
+def get_tree_files(root):
+    return get_tree_entries(root)[0]
+
+
+def expected_directories(file_names):
+    result = set()
+    for name in file_names:
+        parent = PurePosixPath(name).parent
+        while parent != PurePosixPath("."):
+            result.add(parent.as_posix())
+            parent = parent.parent
     return result
 
 
@@ -258,11 +277,16 @@ def read_state(config_root, manifest):
         baseline_existed = state.get("agents_existing_before")
         if not isinstance(installed, dict) or not installed or not isinstance(baseline_existed, bool):
             raise RuntimeError("Installed state is missing ownership metadata")
+        seen_targets = set()
+        skill_root = config_root / "skills" / "codebase-audit"
         for rel, value in installed.items():
             if not isinstance(rel, str) or not isinstance(value, str) or not SOURCE_EXTENSIONS.fullmatch(value):
                 raise RuntimeError("Installed ownership hash/path is invalid")
-            target = source_path(config_root / "skills", rel)
-            contained(config_root, target)
+            target = source_path(skill_root, rel)
+            target_key = os.path.normcase(os.path.abspath(target))
+            if target_key in seen_targets:
+                raise RuntimeError(f"Installed ownership contains a canonical path alias: {rel}")
+            seen_targets.add(target_key)
         for name in ("agents_prefix_hash", "agents_suffix_hash", "agents_span_hash", "agents_current_hash"):
             if not isinstance(state.get(name), str) or not SOURCE_EXTENSIONS.fullmatch(state[name]):
                 raise RuntimeError(f"AGENTS ownership field is invalid: {name}")
@@ -375,6 +399,8 @@ class Plan:
     baseline_existing: bool = False
     uninstall: bool = False
     skill_root_existed: bool = False
+    state_before: bytes | None = None
+    baseline_before: tuple = (None, None)
 
     @property
     def noop(self):
@@ -383,8 +409,8 @@ class Plan:
 
 def complete_install_plan(source_root, config_root, manifest, state):
     skill_root = config_root / "skills" / "codebase-audit"
-    actual = get_tree_files(skill_root) if skill_root.exists() else {}
-    if actual and state is None:
+    actual, actual_directories = get_tree_entries(skill_root) if skill_root.exists() else ({}, set())
+    if skill_root.exists() and state is None:
         raise RuntimeError("Refusing to adopt an unmanaged skill directory")
     if skill_root.exists() and state is not None and state["status"] == "UNINSTALLED":
         raise RuntimeError("UNINSTALLED state has residual managed skill artifacts")
@@ -398,6 +424,9 @@ def complete_install_plan(source_root, config_root, manifest, state):
         PurePosixPath(name).relative_to(SOURCE_SKILL).as_posix(): info
         for name, info in expected_new.items()
     }
+    allowed_directories = expected_directories(set(old) | set(new_by_relative))
+    for name in actual_directories - allowed_directories:
+        raise RuntimeError(f"Unexpected extra directory in managed skill: {name}")
     for name in actual:
         if name not in old:
             raise RuntimeError(f"Unexpected extra file in managed skill: {name}")
@@ -474,8 +503,10 @@ def uninstall_plan(config_root, manifest, state):
             raise RuntimeError("UNINSTALLED state has residual artifacts or block")
         return Plan(config_root, config_root, manifest, state, uninstall=True)
 
-    actual = get_tree_files(skill_root) if skill_root.exists() else {}
+    actual, actual_directories = get_tree_entries(skill_root) if skill_root.exists() else ({}, set())
     old = state["installed_manifest"]
+    for name in actual_directories - expected_directories(old):
+        raise RuntimeError(f"Extra skill directory blocks uninstall: {name}")
     for name in actual:
         if name not in old:
             raise RuntimeError(f"Extra skill file blocks uninstall: {name}")
@@ -511,8 +542,15 @@ def build_plan(source_root, config_root, uninstall):
     check_unfinished_transactions(config_root)
     state = read_state(config_root, manifest)
     if uninstall:
-        return uninstall_plan(config_root, manifest, state)
-    return complete_install_plan(source_root, config_root, manifest, state)
+        plan = uninstall_plan(config_root, manifest, state)
+    else:
+        plan = complete_install_plan(source_root, config_root, manifest, state)
+    plan.state_before = state["raw"] if state is not None else None
+    plan.baseline_before = tuple(
+        file_bytes(contained(config_root, path)) if path.exists() else None
+        for path in agent_baseline_paths(config_root)
+    )
+    return plan
 
 
 def show_preview(plan):
@@ -633,13 +671,48 @@ class Transaction:
         if file_bytes(path) != before:
             raise RuntimeError(f"Target changed after plan verification; refusing to overwrite: {path}")
 
-    def _locked_write(self, target, expected, data):
-        """Cooperative write locking; conflicts still prevail over restore/replace."""
-        contained(self.config_root, target)
-        handle = target.open("r+b")
+    def _open_guarded_target(self, target):
+        if os.name != "nt":
+            return target.open("rb")
+        import ctypes
+        from ctypes import wintypes
+        import msvcrt
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        create_file = kernel32.CreateFileW
+        create_file.argtypes = (
+            wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+            wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+        )
+        create_file.restype = wintypes.HANDLE
+        raw_handle = create_file(
+            os.fspath(target), 0x80000000, 0x00000001 | 0x00000004,
+            None, 3, 0x80, None,
+        )
+        if raw_handle == wintypes.HANDLE(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            descriptor = msvcrt.open_osfhandle(raw_handle, os.O_RDONLY)
+        except BaseException:
+            kernel32.CloseHandle(raw_handle)
+            raise
+        return os.fdopen(descriptor, "rb")
+
+    def _verify_open_target(self, handle, target, expected):
+        target = contained(self.config_root, target)
+        if not target.is_file() or not os.path.samestat(os.fstat(handle.fileno()), target.stat()):
+            raise RuntimeError(f"Target identity changed after locking: {target}")
+        handle.seek(0)
+        if handle.read() != expected:
+            raise RuntimeError(f"Locked target changed before replace; preserving current content: {target}")
+
+    @contextmanager
+    def _locked_target(self, target, expected):
+        target = contained(self.config_root, target)
+        handle = self._open_guarded_target(target)
         locked = False
         platform_lock = None
-        lock_length = max(len(expected), len(data), 1)
+        lock_length = max(len(expected), 1)
         try:
             if os.name == "nt":
                 import msvcrt
@@ -651,29 +724,8 @@ class Transaction:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
                 platform_lock = "fcntl"
             locked = True
-            with os.fdopen(os.dup(handle.fileno()), "rb") as reader:
-                reader.seek(0)
-                actual = reader.read()
-            if actual != expected:
-                raise RuntimeError(f"Locked target changed before write; preserving current content: {target}")
-            if self.args.test_modify_agents_during_locked_read and target == self.plan.agents_path:
-                try:
-                    with target.open("ab") as later:
-                        later.write(b"\nLATER-WRITE-AFTER-EXPECTED-READ\n")
-                except OSError as error:
-                    print(f"TEST-HOOK: after-expected-read blocked concurrent writer: {type(error).__name__}")
-                    raise RuntimeError("Concurrent writer was blocked during locked verification") from error
-                print("TEST-HOOK: after-expected-read concurrent writer changed target")
-                raise RuntimeError("Concurrent writer changed target during locked verification")
-            handle.seek(0)
-            handle.write(data)
-            handle.truncate()
-            handle.flush()
-            os.fsync(handle.fileno())
-            handle.seek(0)
-            if handle.read() != data:
-                raise RuntimeError(f"Locked write failed full verification: {target}")
-            assert_no_reparse(target)
+            self._verify_open_target(handle, target, expected)
+            yield handle
         finally:
             if locked:
                 handle.seek(0)
@@ -684,6 +736,42 @@ class Transaction:
                     import fcntl
                     fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
             handle.close()
+
+    def _test_locked_agents_write(self, target):
+        if not self.args.test_modify_agents_during_locked_read or target != self.plan.agents_path:
+            return
+        try:
+            with target.open("ab") as later:
+                later.write(b"\nLATER-WRITE-AFTER-EXPECTED-READ\n")
+        except OSError as error:
+            print(f"TEST-HOOK: after-expected-read blocked concurrent writer: {type(error).__name__}")
+            raise RuntimeError("Concurrent writer was blocked during locked verification") from error
+        print("TEST-HOOK: after-expected-read concurrent writer changed target")
+        if not self.args.test_continue_after_locked_read_write:
+            raise RuntimeError("Concurrent writer changed target during locked verification")
+
+    def _replace_staged(self, target, staged):
+        if os.name != "nt":
+            os.replace(staged, target)
+            return
+        import ctypes
+        from ctypes import wintypes
+
+        replace_file = ctypes.WinDLL("kernel32", use_last_error=True).ReplaceFileW
+        replace_file.argtypes = (
+            wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.LPCWSTR,
+            wintypes.DWORD, wintypes.LPVOID, wintypes.LPVOID,
+        )
+        replace_file.restype = wintypes.BOOL
+        if not replace_file(os.fspath(target), os.fspath(staged), None, 1, None, None):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def _atomic_replace(self, target, expected, staged):
+        with self._locked_target(target, expected) as handle:
+            self._test_locked_agents_write(target)
+            self._verify_open_target(handle, target, expected)
+            self._replace_staged(target, staged)
+            assert_no_reparse(target)
 
     def _write(self, target, before, data, action, record=True):
         self._read_expected(target, before)
@@ -699,7 +787,7 @@ class Transaction:
                 destination.flush()
                 os.fsync(destination.fileno())
         else:
-            self._locked_write(target, before, data)
+            self._atomic_replace(target, before, staged)
         if not target.is_file() or file_bytes(target) != data:
             raise RuntimeError(f"Committed file failed hash verification: {target}")
         if record and action not in {"journal", "final-journal"}:
@@ -712,7 +800,17 @@ class Transaction:
         self._read_expected(target, before)
         self._record(target, before, None, action)
         self._read_expected(target, before)
-        target.unlink()
+        with self._locked_target(target, before) as handle:
+            if self.args.test_modify_payload_during_delete and target.name == "SKILL.md":
+                try:
+                    with target.open("ab") as later:
+                        later.write(b"\nLATER-WRITE-BEFORE-DELETE\n")
+                except OSError as error:
+                    print(f"TEST-HOOK: blocked concurrent delete writer: {type(error).__name__}")
+                    raise RuntimeError("Concurrent writer was blocked during locked delete verification") from error
+                print("TEST-HOOK: payload changed immediately before delete")
+            self._verify_open_target(handle, target, before)
+            target.unlink()
         if target.exists():
             raise RuntimeError(f"Could not delete verified managed file: {target}")
         self.write_count += 1
@@ -762,10 +860,6 @@ class Transaction:
             "last_transaction": self.transaction_id,
         }
 
-    def baseline_previous(self):
-        roots = agent_baseline_paths(self.config_root)
-        return tuple(path.read_bytes() if path.exists() else None for path in roots)
-
     def create_backup_reparse_if_requested(self):
         if not self.args.test_create_reparse_after_plan:
             return
@@ -790,6 +884,14 @@ class Transaction:
 
     def commit_files(self):
         self.create_backup_reparse_if_requested()
+        if self.args.test_modify_state_after_plan:
+            with (self.state_root / "state.json").open("ab") as handle:
+                handle.write(b"\nLATE-STATE-CHANGE\n")
+            print("TEST-HOOK: modified state between plan and commit")
+        if self.args.test_modify_baseline_after_plan:
+            with agent_baseline_paths(self.config_root)[0].open("ab") as handle:
+                handle.write(b"\nLATE-BASELINE-CHANGE\n")
+            print("TEST-HOOK: modified baseline between plan and commit")
         for operation in self.plan.operations:
             if operation.source is not None:
                 source_rel = relative(self.plan.source_root, operation.source)
@@ -815,18 +917,18 @@ class Transaction:
 
         if not self.plan.uninstall:
             for path, previous, contents in zip(
-                agent_baseline_paths(self.config_root), self.baseline_previous(),
+                agent_baseline_paths(self.config_root), self.plan.baseline_before,
                 (self.plan.baseline_prefix, self.plan.baseline_suffix),
             ):
                 self._write(path, previous, contents, "preserved-unmanaged-agents-baseline")
+            self._prune(self.config_root / "skills" / "codebase-audit")
         else:
             self._prune(self.config_root / "skills" / "codebase-audit", remove_root=True)
         self._journal("FILES_COMMITTED")
         self.inject("AfterFiles")
 
         state_path = self.state_root / "state.json"
-        previous_state = state_path.read_bytes() if state_path.exists() else None
-        self._write(state_path, previous_state, json_bytes(self.state_document()), "state-commit")
+        self._write(state_path, self.plan.state_before, json_bytes(self.state_document()), "state-commit")
         self.inject("StateCommit")
         self.current_journal["last_transaction"] = self.transaction_id
         self._journal("COMMITTED")
@@ -874,7 +976,7 @@ class Transaction:
             return
         self._directories(target.parent)
         if target.exists():
-            self._locked_write(target, after, before)
+            self._atomic_replace(target, after, self.stage(before))
         else:
             with target.open("xb") as handle:
                 handle.write(before)
@@ -954,6 +1056,10 @@ def test_hooks_allowed(args, config_root):
         or args.test_failure_phase != "FileCommit"
         or args.test_modify_agents_after_plan
         or args.test_modify_agents_during_locked_read
+        or args.test_continue_after_locked_read_write
+        or args.test_modify_payload_during_delete
+        or args.test_modify_state_after_plan
+        or args.test_modify_baseline_after_plan
         or args.test_fail_rollback or args.test_create_reparse_after_plan
     )
     if not requested:
@@ -980,6 +1086,10 @@ def parse_arguments(argv):
     parser.add_argument("--test-failure-phase", choices=("FileCommit", "AfterFiles", "StateCommit"), default="FileCommit")
     parser.add_argument("--test-modify-agents-after-plan", action="store_true")
     parser.add_argument("--test-modify-agents-during-locked-read", action="store_true")
+    parser.add_argument("--test-continue-after-locked-read-write", action="store_true")
+    parser.add_argument("--test-modify-payload-during-delete", action="store_true")
+    parser.add_argument("--test-modify-state-after-plan", action="store_true")
+    parser.add_argument("--test-modify-baseline-after-plan", action="store_true")
     parser.add_argument("--test-fail-rollback", action="store_true")
     parser.add_argument("--test-create-reparse-after-plan", action="store_true")
     parser.add_argument("--test-root", default="")
