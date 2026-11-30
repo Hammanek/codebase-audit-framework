@@ -1,65 +1,32 @@
-### ÚLOHA: Kompletní audit přístupnosti aplikace (READ-ONLY)
+# 07 — Audit přístupnosti (READ-ONLY)
 
-Tvým cílem je odhalit všechny překážky přístupnosti pro uživatele se zrakovým, motorickým, sluchovým či kognitivním postižením, a zajistit, aby aplikace byla plně použitelná bez myši, na dotykovém zařízení i se screen readerem. Cílový standard: **WCAG 2.2 úroveň AA**.
+## Cíl
 
-Typ aplikace, cílová zařízení i existující přístupnostní prvky si zjisti sám z repozitáře (HTML šablony, CSS, `meta viewport`, existující ARIA atributy).
+Prověřit použitelný přístup k obsahu a operacím pro klávesnici, čtečky, zoom, dotykové ovládání, různé percepční/motorické/kognitívni potřeby. Reference rozdělují statický kandidát, manuální/runtime důkaz a příslušné WCAG kritérium.
 
----
+## Předpoklady
 
-#### ⛔ STRIKTNÍ PRAVIDLA AUDITU:
-1. **REŽIM POUZE PRO ČTENÍ (READ-ONLY):** Za žádných okolností nevytvářej, nemaž, needituj ani nespouštěj zápisové operace v repozitáři.
-2. **ŽÁDNÉ OPRAVY BEZ POTVRZENÍ:** Žádná změna HTML/CSS/JS nesmí být aplikována bez mého výslovného souhlasu.
-3. **OVĚŘENÍ V KÓDU:** Každý nález dolož konkrétním HTML/CSS prvkem (tag, třída, atribut). U barevného kontrastu uveď konkrétní hodnoty (např. `#6b7280` na `#ffffff` = 4.8:1).
-4. **KONEC ÚLOHY:** Tvůj výstup končí předložením strukturovaného reportu a čekáním na instrukce.
+Zjisti HTML/komponenty/js interakce, rendered state možnosti, cílová zařízení a asistivní technologie. Bez UI označ `N/A`; z pouhého souboru nelze vždy ověřit layout, animaci, kontrast podle opacity/obrázku, focus nebo čtečku. **READ-ONLY**, žádná úprava komponentu ani nemocný runtime bez oprávnění. U externí browser/AT tool použij odpovídající measurement/manual evidence.
 
----
+Uveď druh důkazu `observed`, `measured`, `calculated`, `inferred`, `settings/policy`, `NOT VERIFIABLE FROM REPOSITORY`. Přesný N/A u mezerové role obrazovky chybí například media nebo auth. Malý seznam prověrek **not a complete WCAG 2.2 AA conformance audit**; samotný axe/Lighthouse nebo znalost deklarované CSS hodnoty není certifikace. Při cílení plné shody použij úplnou množinu relevantních SC a normativní dokumentaci WCAG.
 
-#### ROZSAH ANALÝZY:
-Projdi všechny obrazovky, modály, formuláře, notifikace, grafy a tabulky z pohledu těchto oblastí:
+## Oblasti auditu
 
-1. **Sémantické HTML:**
-   - Správné tagy (`button` místo `div onclick`, `nav`, `main`, `header`, `footer`), hierarchie `h1`–`h6`, landmarky, `label` u všech formulářových polí, `fieldset/legend` u skupin.
-2. **Klávesnicová navigace:**
-   - Každá interaktivní funkce dosažitelná tabulátorem, logické pořadí, skip-to-content link, viditelný focus indikátor (žádné `outline: none` bez náhrady), Escape z modálů, focus management po otevření/zavření dialogu.
-3. **Screen reader:**
-   - Smysluplné `alt` texty u obrázků, `aria-label`/`aria-labelledby` u ikonových tlačítek, `aria-live` u dynamických změn (toasty, loading), `aria-expanded`/`aria-controls`, stavové atributy (`aria-invalid`, `aria-required`, `aria-disabled`).
-4. **Barva a kontrast:**
-   - Text/pozadí min. 4.5:1 (malý text) / 3:1 (velký text), interaktivní prvky min. 3:1, informace nepřenášené pouze barvou (ikona + text), oba režimy (light/dark) kontrastní.
-5. **Dotykové cíle a rozložení:**
-   - Min. 44×44 CSS px, dostatečné mezery mezi cíli, žádné neúmyslné dotyky.
-6. **Formuláře a chybové stavy:**
-   - Inline validace srozumitelná i screen readeru, chybové hlášky spojené s polem (`aria-describedby`), konkrétní texty (ne „Chyba"), potvrzení úspěchu oznámeno.
-7. **Média a dynamický obsah:**
-   - Video/audio: titulky, transkript, ovládání klávesnicí. Animace: respektování `prefers-reduced-motion`.
-8. **Zoom a layout:**
-   - Použitelnost při 200% zoomu, žádné horizontální scrollování (kromě tabulek), správný `meta viewport`.
+1. **Sémantika a jména/role/stavy:** `button` místo onclick div, landmarks/headings, labely/fieldset, accessible name icon tlačítka, expanded/invalid/required states, dialog name/deskripce. Zbytečná nesprávná ARIA nahrazuj správnou sémantikou.
+2. **Klávesnice a focus:** logická sekvence/skip link/visible focus, focus management dialog/escape/restore. Komponenty používají očekávaný pattern: radio/tablist/menu/grid často jeden Tab stop plus **arrows**/roving focus, nikoli Tab pro každý detail. Prověř 2.4.11 Focus Not Obscured při sticky headeru/dialogu a viditelnost fókusu bez outline náhrady.
+3. **Nekontrastní text a alternativy:** u informativního/funkčního obrázku kontextový alt, u dekorativního výslovné **alt=""** (ne redundantní hlášku). U komplexního obrázku/grafu přiměřená delší alternativa/text. Přepiš popisky podle účelu a screen reader accessibility tree.
+4. **Kontrast a barva:** text **4.5:1** pro běžný text / 3:1 za podmínek velkého textu s ověřeným renderem/stavy. U non-text 3:1 jde o **visual information** nutnou k identifikaci komponent/stavu, ne automaticky každý border, když text/ikona již prvek identifikuje; u disabled/UA prvků aplikuj příslušné výjimky. Barva nesmí být jediný informační nosič a gradient/opacity/background image vyžaduje skutečný měřený/observed kontext.
+5. **Dotykové cíle a dragging:** WCAG 2.2 AA SC **2.5.8 Target Size (Minimum) používá 24×24 CSS px** s mezerovou, inline, ekvivalentní, UA a essential výjimkou. Silnější **44×44 CSS px** lze doporučit pro touch ergonomii a odpovídá AAA **2.5.5**, není to AA práh. Prověř těsně sousedící cíle/offset a skutečný hit target. SC **2.5.7** vyžaduje nedragging alternativu, která nevyžaduje přesný path, pokud není dragging podstatné.
+6. **Text resizing vs. Reflow:** Resize Text test **200%** bez ztráty obsahu/operace, odděleně od Reflow **320 CSS px width** pro vertikální a **256 CSS px height** pro horizontální scrolling obsah. Obecný stůl nevyjímá okolní heading/filter/pagination; pouze skutečně dvojrozměrná data mohou být ve své lokální oblasti scrollovatelná.
+7. **Formuláře/chyby:** asociace `aria-describedby`/instructions/errors, text nápravy ne jen barva, focus/announcement ve stabilním okamžiku. SC **3.3.7 Redundant Entry** minimalizuje opakované zadání už dostupných údajů, SC **3.3.8 Accessible authentication** chrání proti povinné kognitivní funkci bez alternativy (s vymezenými výjimkami). Live validation nevyvolávej při každém IME prefixu.
+8. **Média/help/motion:** titulky/transcript/operace klávesnicí, reduced motion, pause-auto content a dostupnost skrytého titulu/dd. SC **3.2.6 Consistent Help** při opakovaném mechanismu pomoci; nekategorické medicínské podmínky nebo kognitivní požadavky nepředjímej bez uživatelského důkazu.
+9. **Manuální test scénáře:** vše klávesnicí s očekávanými hotkeys, zoom/reflow/text resize, touch hit target, screen reader **NVDA**/**VoiceOver** s relevantním OS/browserem. axe/Lighthouse je doplněk, nikoli zástupný plný verdict.
 
----
+## Struktura reportu
 
-#### POŽADOVANÝ FORMÁT VÝSTUPU:
+- Scope zařízení/obrazevk a výčet provedených či neprovedených testů; žádný vypočtený bod přístupnosti bez rubriky.
+- `A11Y-XX`: source/screenshot/test došlý element, normativní SC a A/AA/AAA, evidence kind, scénář bránění a impact. U 24×24 výslovně spacing/inline/equivalent/UA/essential předpoklady; u 44×44 označ recommendation/AAA se správným účelem.
+- Náprava a ověření relevantním runtime/manual scénářem včetně NVDA/VoiceOver/prohlížeče, focus po otevření/zavření, dekorační/funkčním alt a reflow okolního obsahu. Odhad práce/jistoty je **estimate**.
+- Dávky podle blokujících bariér s ověřením, ne pouhou změnou barevného tokenu nebo univerzální ARIA na všechno.
 
-### 1. Rychlé shrnutí stavu
-- Celkové hodnocení přístupnosti (škála: **kritické bariéry / významné překážky / dobrá přístupnost s drobnými chybami**).
-- TOP 3–5 překážek, které brání největší skupině uživatelů aplikaci vůbec používat.
-
-### 2. Matice nálezů
-U každého nálezu uveď:
-- **ID:** A11Y-XX
-- **Obrazovka / Soubor:** včetně `soubor:řádek` nebo odkazu na konkrétní prvek
-- **WCAG kritérium:** (např. 1.1.1, 2.1.1, 4.1.2)
-- **Úroveň:** A / AA / AAA
-- **Závažnost:** kritická (nelze použít) / vysoká / střední / nízká
-- **Popis + konkrétní prvek**
-- **Navrhovaná oprava:** krátce, bez implementace
-
-### 3. Rychlé opravy (quick wins)
-- Nálezy, kde oprava < 15 minut a dopad výrazný.
-
-### 4. Doporučené dávky oprav
-- Logické celky podle modulů/obrazovek.
-
-### 5. Testovací postup po opravě
-- Čím a jak ověřit opravy (axe DevTools, Lighthouse, NVDA/VoiceOver, ruční klávesnicová navigace).
-
----
-Po vygenerování reportu se zastav a počkej, až ti jednotlivé dávky schválím. Neimplementuj nic.
+Po reportu počkej na schválení. Nevydávej WCAG certifikaci z těchto omezených pravidel ani nespustěné automatické kontroly.

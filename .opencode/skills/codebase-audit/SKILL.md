@@ -8,81 +8,56 @@ description: >-
 
 # Codebase Audit Framework
 
-Komplexní sada auditních metodik pro hloubkovou analýzu libovolného softwarového projektu.
-Audit je vždy striktně **READ-ONLY** — zjišťuje reálný stav v kódu, identifikuje rizika a navrhuje prioritizované dávky oprav s doloženými důkazy (`soubor:řádek`).
+**Framework revision: 2.0.0**
 
----
+Auditní skill pro doménově přizpůsobenou read-only analýzu projektu, doložené nálezy a prioritizovaný plán náprav. Původní 11 oblastí zůstává zachováno; Windows/native reference se používá jen při relevantním backendovém/filesystem workloadu.
 
-## ⛔ Striktní pravidla pro všechny audity
+## Závazný režim auditu
 
-1. **Režim pouze pro čtení (READ-ONLY):**
-   - Za žádných okolností během auditu nevytvářej, nemaž, neupravuj soubory v repozitáři ani nespouštěj příkazy, které mění stav databáze či kódu.
-2. **Žádné opravy bez schválení:**
-   - Výstup auditu končí předložením strukturovaného reportu a čekáním na pokyny uživatele. Žádný kód se neopravuje automaticky.
-3. **Důkazy, ne domněnky:**
-   - Každý nález musí být doložen konkrétním odkazem na `soubor:řádek` a popisem reálného scénáře (jak se chyba projeví / jak ji lze zneužít).
-4. **Citlivá data:**
-   - Pokud v kódu narazíš na reálná tajemství (API klíče, hesla, tokeny), v reportu je nikdy neuváděj celé — pouze uveď typ a přesné umístění.
+1. **READ-ONLY:** během auditu neměň auditovaný projekt, konfiguraci, databázi ani externí služby. Bez samostatného schválení nespouštěj migrace, seed, čištění, mutující benchmark ani příkaz s vedlejšími efekty.
+2. **Nejdříve kontext, ne nástroj:** zjisti technologii, entry pointy, scénář uživatele a aplikovatelnost oblastí. Nepoužitelné označ `N/A` s odůvodněním. Procesy spouštěj pouze s oprávněním; read-only review může skončit s `tests/processes not run`.
+3. **Report → schválení → oddělená implementace:** report předej uživateli a bez výslovného schválení nedělej opravy. U schválené implementace platí testy dotčeného chování, nikoli plošně frontend i backend u každého úkolu.
+4. **Skutečné důkazy:** u existujícího kódu uveď přesný `soubor:řádek` a selhací scénář. U chybějícího artefaktu popiš prohledané entry pointy a očekávané místo. U runtime stavu nebo politiky použij odpovídající measurement/settings evidence; nikdy nevymýšlej neexistující řádek.
+5. **Tajemství a PII:** do reportu nedávej hodnoty klíčů, hesel, tokenů ani osobní údaje. Uveď typ a umístění, nutné minimum důkazu a bezpečný další postup.
 
----
+## Jednotný důkazní model
 
-## Oblasti a šablony auditů
+Každý nález nebo kladný závěr označ podle původu:
 
-Detailní metodiky pro jednotlivé oblasti jsou uloženy v podadresáři `references/`:
+- `observed` — přímo zjištěný zdrojový nebo pozorovaný runtime fakt s odkazem;
+- `measured` — autorizované měření s fixture, prostředím, metodou, baseline a omezeními;
+- `calculated` — výsledek odvozený z naznačených vstupů/vzorce, nikoli měření;
+- `inferred` — statický kandidát či hypotéza k ověření, ne prokázaný exploit nebo dopad na uživatele;
+- `settings/policy` — externí screenshot/export/audit trail/politický dokument, bez tajemství;
+- `NOT VERIFIABLE FROM REPOSITORY` — chybí přístup nebo oprávnění; není to automaticky pass ani fail.
 
-| Oblast | Šablona | Hlavní zaměření |
+Bez měření použij `not measured`; bez reprezentativních dat nepiš vymyšlené latency, coverage, P95/P99, health score, zrychlení, uživatelskou frustraci nebo kompletní shodu. Odhad času, dopadu i regresního rizika označ za **estimate** a doplň požadovanou verification. Statický skener produkuje kandidáty, nikoli certifikaci.
+
+## Výběr referencí
+
+| Oblast | Šablona | Použij pro |
 | :--- | :--- | :--- |
-| **01. Bezpečnost** | [01_bezpecnost.md](./references/01_bezpecnost.md) | OWASP, autentizace, session, RBAC/autorizace, SQLi, XSS, CSRF, rate limit, úniky dat, supply chain |
-| **02. Databáze & Data** | [02_databaze.md](./references/02_databaze.md) | Schéma, integrita, transakce, optimalizace SQL dotazů, pokročilé indexy, N+1, NoSQL, Cache, fronty |
-| **03. Testování (Backend & E2E)** | [03_testovani.md](./references/03_testovani.md) | Testovací pyramida: Backend unit & integrační testy (API, DB, middleware) + Frontend komponenty & Playwright E2E |
-| **04. Výkon** | [04_vykon.md](./references/04_vykon.md) | Latence backendu, pomalé dotazy, velikost bundlu, rendering, memory leaky, caching |
-| **05. Kvalita kódu** | [05_kvalita_kodu.md](./references/05_kvalita_kodu.md) | Architektura, SOLID, duplikace (DRY), mrtvý kód, chybové stavy, typová bezpečnost, tech dluh |
-| **06. UX & UI** | [06_ux_ui.md](./references/06_ux_ui.md) | Navigace, formuláře a validace, stavy načítání, chybová hlášení, empty states, touch ergonomie |
-| **07. Přístupnost** | [07_pristupnost.md](./references/07_pristupnost.md) | WCAG 2.2 AA, klávesová navigace, čtečky obrazovky, sémantické HTML, kontrast, tap targety |
-| **08. Dokumentace** | [08_dokumentace.md](./references/08_dokumentace.md) | README, setup instrukce, API dokumentace, deployment manuál, changelog, inline komentáře |
-| **09. DevOps & CI/CD** | [09_devops_cicd.md](./references/09_devops_cicd.md) | GitHub Actions/CI zranitelnosti, Dockerfile (root vs non-root), secrety v CI, branch protection |
-| **10. Compliance & Soukromí** | [10_compliance_privacy.md](./references/10_compliance_privacy.md) | GDPR, PII v logách/Sentry, mazání dat (výmaz), cookie consent gating, neměnné auditní logy |
-| **11. Profilování & Optimalizace SQL dotazů** | [11_profilovani_sql_dotazu.md](./references/11_profilovani_sql_dotazu.md) | Prováděcí plány (EXPLAIN QUERY PLAN), temp B-tree/třídění, memory-mapped I/O, latence, streamování & progress, zátěž 99. percentilu |
+| 01 Bezpečnost | [01_bezpecnost.md](./references/01_bezpecnost.md) | OWASP, auth, RBAC, injekce, XSS, CSRF, data, supply chain |
+| 02 Databáze & Data | [02_databaze.md](./references/02_databaze.md) | Schéma, integrita, transakce, migrace, NoSQL, cache, fronty |
+| 03 Testování | [03_testovani.md](./references/03_testovani.md) | Relevantní unit/integrační/component/E2E mezery a hygiena cíle |
+| 04 Výkon | [04_vykon.md](./references/04_vykon.md) | Backend, DB, bundle, rendering, data/network, měřené bottlenecky |
+| 05 Kvalita kódu | [05_kvalita_kodu.md](./references/05_kvalita_kodu.md) | Architektura, duplikace, chyby, mrtvý kód, typy, tech dluh |
+| 06 UX & UI | [06_ux_ui.md](./references/06_ux_ui.md) | Navigace, formuláře, feedback, loading/error/empty stavy |
+| 07 Přístupnost | [07_pristupnost.md](./references/07_pristupnost.md) | Vybraná WCAG 2.2 kontrola s manuálním ověřením |
+| 08 Dokumentace | [08_dokumentace.md](./references/08_dokumentace.md) | Onboarding, task dokumenty, API/deployment/model podle relevance |
+| 09 DevOps & CI/CD | [09_devops_cicd.md](./references/09_devops_cicd.md) | Workflow, kontejnery, supply chain, deployment, externí ochrana |
+| 10 Compliance & Soukromí | [10_compliance_privacy.md](./references/10_compliance_privacy.md) | Technický privacy-gap review, PII, logy, retence, consent |
+| 11 SQL profilování | [11_profilovani_sql_dotazu.md](./references/11_profilovani_sql_dotazu.md) | Engine-specifické plány, latence, indexy, streaming |
+| Volitelná Windows/native optimalizace | [12_nativni_windows_vykon.md](./references/12_nativni_windows_vykon.md) | Specialized cleanup/filesystem profiling, capture vs. fresh bezpečnostní gates |
 
----
+Podpůrné soubory se nenačítají automaticky s hlavním skillem. Načti pouze zvolenou referenci relativně k base directory zjištěnému nativním `codebase-audit` načtením; použij [přehled referencí](./references/README.md) a podrobný mechanismus zvolené oblasti.
 
-## Doporučený postup kompletního auditu
+## Postup
 
-Pokud uživatel požaduje celkový audit projektu, postupuj v tomto pořadí priorit:
+1. **Scope a aplikovatelnost:** identifikuj projekt, cíl auditovaných rolí, relevantní plochy a nepřístupné zdroje; u full auditu udržuj pořadí podle skutečného rizika, ne automaticky všechny oblasti pro každý projekt.
+2. **Podezření → důkaz:** hledej konkrétní cesty selhání. Ověřuj kontext implementace a rozděl chybu, riziko a návrh experimentu; nevybírej nálezy jen podle keywordů.
+3. **Volitelný skener:** až když je spuštění Pythonu autorizováno a klasické hledání nestačí, spusť `scripts/audit_scan.py <project_root>` relativně k této skill základně. `0` = kompletní scan, `2` = incomplete/error. Ani `0 matches` neznamená bezpečný projekt. Reálné `.env` se nečte.
+4. **Report:** scope/evidence coverage, sažba závažnosti podle dopadu a ověřitelnosti, matice ID + source/evidence kind + scénář + dopad + návrh + regression risk + verification. Uveď kladné doložené stránky a vše, co nebylo spuštěno.
+5. **Čekání na schválení:** prioritizuj P0–P2 dávky, ale neprezentuj návrh již provedenou prací. Implementace, benchmark a externí operace jsou nová explicitní oprávnění.
 
-```text
-1. 01_bezpecnost.md          → Nejvyšší priorita (kritická rizika je nutné identifikovat neprodleně)
-2. 09_devops_cicd.md         → Build & deployment integrity (ochrana pipeline a produkčních secretů)
-3. 02_databaze.md            → Integrita a ochrana dat (ztráta či poškození dat má nevratné následky)
-4. 10_compliance_privacy.md  → Ochrana osobních údajů (PII v logách, právo na výmaz, consent)
-5. 03_testovani.md          → Testovací záchranná síť (Backend & E2E — nutná pojistka před zahájením větších refaktoringů)
-6. 04_vykon.md               → Škálovatelnost a propustnost
-7. 11_profilovani_sql_dotazu.md  → Prováděcí plány SQL dotazů, indexy a eliminace temp B-tree/bottlenecků
-8. 05_kvalita_kodu.md        → Technický dluh a udržovatelnost
-9. 06_ux_ui.md               → Uživatelská přívětivost
-10. 07_pristupnost.md        → Přístupnost (a11y)
-11. 08_dokumentace.md        → Zdokumentování aktuálního a opraveného stavu
-```
-
----
-
-## Pracovní postup agenta při auditu
-
-1. **Kontext projektu:**
-   - Nejdříve si samostatně prozkoumej repozitář: `package.json` / `requirements.txt`, README, strukturu složek, entry pointy serveru i klienta.
-2. **Aktivace šablony:**
-   - Načti příslušný referenční soubor z `references/<soubor>.md` podle oblasti zadané uživatelem.
-3. **Analýza kódu:**
-   - Důkladně prohledej kód pomocí vyhledávacích a čtecích nástrojů. Ověřuj každý podezřelý vzor až na úroveň řádku.
-4. **Sestavení výstupního reportu:**
-   - **Rychlé shrnutí stavu:** Celková známka/zhodnocení a TOP rizika.
-   - **Matice nálezů:**
-     - `ID`: např. `SEC-01`, `OPS-01`, `PRIV-01`, `DB-01`, `CODE-01`
-     - `Soubor a řádek`: přesný odkaz `cesta/k/souboru:radek`
-     - `Závažnost`: Kritická / Vysoká / Střední / Nízká / Info
-     - `Kategorie`: např. SQL injection, N+1 query, Workflow Injection, PII v logu
-     - `Popis a dopad`: konkrétní vysvětlení a reálný exploit/selhání
-     - `Doporučená náprava`: stručný návod, jak problém vyřešit
-   - **Návrh postupu oprav:** Rozdělení oprav do logických dávek (od kritických po kosmetické).
-5. **Předání uživateli a čekání na schválení:**
-   - Zeptej se uživatele, které nálezy chce schválit k opravě, a nezačínej implementaci bez potvrzení.
+Pro externí databázi, manuální WCAG stand, uživatelské testování nebo produkční výkon, které nešly bezpečně ověřit, netahej závěry z pouhé existence této reference.

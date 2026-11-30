@@ -1,68 +1,29 @@
-### ÚLOHA: Kompletní audit kvality kódu aplikace (READ-ONLY)
+# 05 — Audit kvality kódu (READ-ONLY)
 
-Tvým cílem je posoudit dlouhodobou udržovatelnost, čitelnost a konzistenci kódu — a navrhnout, kde technologický dluh nejvíce brzdí budoucí vývoj.
+## Cíl
 
-Stack, konvence a existující lint/formátovací nástroje si zjisti sám z repozitáře (`package.json` scripts, `.eslintrc`, `.prettierrc`, tsconfig, husky, CI config).
+Zhodnotit čitelnost, udržovatelnost, architekturu a chybové hranice podle konvencí a reálného dopadu na změnu. Hledat opakující se vzory **i isolated high-impact defect**, například jediné spolknutí výjimky v kritickém finančním nebo bezpečnostním procesu.
 
----
+## Předpoklady
 
-#### ⛔ STRIKTNÍ PRAVIDLA AUDITU:
-1. **REŽIM POUZE PRO ČTENÍ (READ-ONLY):** Za žádných okolností nevytvářej, nemaž, needituj ani nespouštěj zápisové operace v repozitáři.
-2. **ŽÁDNÝ REFAKTORING BEZ POTVRZENÍ:** Žádná změna kódu, přejmenování ani přesun souboru nesmí být provedena bez mého výslovného souhlasu.
-3. **HLEDEJ SYSTEMATICKÉ VZORCE:** Nejednotlivé chyby, ale opakující se problémy — copy-paste bloky, inkonzistence pojmenování, smíchané konvence vedle sebe.
-4. **KONEC ÚLOHY:** Tvůj výstup končí předložením strukturovaného reportu a čekáním na instrukce.
+Zjisti stack, architecture entry pointy, style/lint/type konfigurace a existující test kontrakty. Nepřikazuj jiný framework v **READ-ONLY** auditu. Projekty bez konkrétní vrstvy mají relevantně `N/A`, ne uměle vytvořený dluh. Označ důkaz `observed`, `measured`, `calculated`, `inferred`, externí `settings/policy`, `NOT VERIFIABLE FROM REPOSITORY`; statický kandidát není prokázaná budoucí regrese.
 
----
+## Oblasti auditu
 
-#### ROZSAH ANALÝZY:
-Projdi celý kód aplikace z pohledu těchto oblastí:
+1. **Architektura a dependency direction:** odpovědnost modulů, separation UI/business/data, coupling/cycles, sdílený mutable state, invariant hranic, API kontrakty. Drobná odchylka od vzoru není automaticky architektonický dluh.
+2. **Error handling a bezpečnost:** prázdný catch, potlačené read/parse errors, absence kontextu/status finalization, fail-secure a fail-closed stavy, tajemství/PII v logu. Jedna chyba bez opakování může být kritický **isolated high-impact** nález.
+3. **Duplikace a mrtvý kód:** ověřené copy-paste/near-duplicate implementace, utility konflikty, unused imports/exports, zakomentované či nepoužívané implementace. Specifické semanticky rozdílné fáze neslučuj pro povrchní DRY.
+4. **Komplexita a testovatelnost:** line count, parameter count a nesting slouží jen jako **signal** k přečtení a důkazu rizika. Dlouhá jednoduchá funkce není defect jen kvůli limitu. Navrhni rozklad, pokud zhoršuje rozumění, rozšiřitelnost, nezávislé testování nebo vedlejší efekty; zdůvodni scénářem změny.
+5. **Typová bezpečnost a data:** neprověřené vstupy u serializace/deserializace, `any`/dynamic mezery, přetypování, nullable/undefined handling, mutable aliasing, kontrakt chybové návratové hodnoty. Knihovna může veřejný export potřebovat i bez lokálního volání.
+6. **Naming a konvence:** pojmenování záměru/side-effectu, konzistentní env key/config a formátování, terminologie domény. Neduplikuj generický SOLID komentář k očividné funkci; clean code je pragmatický, ne maximální počet abstrakcí.
+7. **Komentáře a build/dependencies:** nejasný invariance/eligibility boundary verbose TODO bez vlastníka/kontextu, lock/build warnings, reálně nepoužívané, zastaralé a deprecated balíčky i chybový path. Public API dokumentuje kontrakt, ne každou implementační řádku.
+8. **Chyby skriptů a evidence:** silent `except/pass`, no-process restrictions, explicitní status a chyba neúplné operace. Nepřehlasuj nulový výstup z nevalidního kořene nebo nástroje za kvalitní codebase.
 
-1. **Struktura a architektura:**
-   - Logická skladba souborů a složek, dependency direction, coupling mezi moduly, circular dependencies, separace concerns (prezentace vs. business logika vs. data access).
-2. **SOLID a principy:**
-   - Single Responsibility (funkce/moduly s jednou odpovědností), tight coupling vs. dependency injection, god objects, funkce s příliš mnoha vedlejšími efekty.
-3. **Konzistence kódu:**
-   - Pojmenovací konvence (proměnné, funkce, soubory, konstanty), import/export styl, formátování, typové anotace (JSDoc / TypeScript) — konzistentní nebo smíchané?
-4. **Duplikace:**
-   - Copy-paste bloky, near-duplicates utility funkcí, konstanty roztroušené místo centralizovaných, podobné handlery na různých místech.
-5. **Mrtvý a nepotřebný kód:**
-   - Unused exports, nepoužívané funkce a utility, commented-out bloky, importy které se nevolají, deprecated API, mrtvé CSS třídy.
-6. **Chybové ošetření a logování:**
-   - Prázdné `catch` bloky, `try/catch` které polykají chyby bez zprávy, nekonzistentní error objekty, logování citlivých dat, absence kontextu v chybových hláškách.
-7. **Komplexita funkcí:**
-   - Funkce > 50 řádků, příliš mnoho parametrů (>4), hluboká vnoření podmínek (>3 úrovně), vysoká cyklomatická složitost.
-8. **Komentáře a dokumentace:**
-   - Chybějící kontext u netriviální logiky, nadbytečné komentáře („přičte 1 k i"), TODO/FIXME/HACK bez vlastníka a data.
-9. **Type safety:**
-   - `any`/dynamické typy tam, kde lze statické, chybějící validace vstupů u serializace/deserializace, implicitní `undefined`/`null` handling.
-10. **Build a konfigurace:**
-    - Konzistence env proměnných, build warnings, dependency hygiene (staré verze, nepoužívané balíčky, chybějící lock file).
+## Struktura reportu
 
----
+- Scope a architektura/konvence; doložené priority s ohledem na change frequency a dopad.
+- `CODE-XX`: `soubor:řádek`, konkrétní příklad/selhací scénář, izolovaný vs. opakovaný mechanismus, závažnost a evidence kind. U systémového vzorce uveď reprezentativní instance a způsob hledání rozsahu.
+- Navrhovaný change surface, nízký/vysoký regression risk a **verification** (které chování se musí nezměnit). Čas a dopad označ **estimate**; každá rychlá oprava má ohodnocené možné regresní riziko.
+- Dávky bez nepřiměřeného framework rewrite: první fail-closed/error chování, potom opakovaná odchylka, refaktoring jen s relevantními testy. Pozitivně uveď konvence a malé jasné moduly, které nemají být přepisovány.
 
-#### POŽADOVANÝ FORMÁT VÝSTUPU:
-
-### 1. Rychlé shrnutí stavu
-- Celkové hodnocení (škála: **kritický technologický dluh / vyžaduje refaktoring / zdravý kód**).
-- TOP 3–5 oblastí, kde kvalita kódu nejvíce brzdí vývoj nebo zvyšuje riziko chyb.
-
-### 2. Matice nálezů
-U každého nálezu uveď:
-- **ID:** CODE-XX
-- **Soubor / Oblast:** včetně `soubor:řádek` nebo popis rozsáhlejšího systémového problému
-- **Kategorie:** (Duplikace / Komplexita / Coupling / Konvence / Mrtvý kód / Error handling / Dokumentace / Type safety / Build)
-- **Závažnost:** kritický dluh / vysoký / střední / nízký
-- **Popis + konkrétní příklad**
-- **Navrhovaná oprava:** krátce, bez implementace
-
-### 3. Rychlé opravy (quick wins)
-- Nálezy, kde oprava < 15 minut, bez rizika regrese.
-
-### 4. Doporučené dávky refaktoringu
-- Logické celky, každý samostatně schvalovatelný. U každé dávky: riziko regrese, dopad na čitelnost.
-
-### 5. Pravidla do budoucna (style guide draft)
-- 5–10 konkrétních pravidel platných pro všechny nové změny (pojmenování, velikost funkcí, zakázané vzorce, …).
-
----
-Po vygenerování reportu se zastav a počkej, až ti jednotlivé dávky schválím. Neimplementuj nic.
+Po reportu se zastav pro schválení. Přečíslení thresholdů není důkaz zdraví projektu ani povolení k přepisu.

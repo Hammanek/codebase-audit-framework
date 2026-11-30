@@ -1,79 +1,32 @@
-### ÚLOHA: Kompletní audit soukromí, compliance a ochrany osobních údajů (READ-ONLY)
+# 10 — Technický privacy-gap review (READ-ONLY)
 
-Tvým cílem je prověřit aplikaci z hlediska ochrany osobních údajů (GDPR, CCPA), zacházení s citlivými daty (PII - Personally Identifiable Information), čistoty aplikačních logů, správy souhlasů (cookies/trackery) a auditovatelnosti kritických operací.
+## Cíl
 
-Architekturu, moduly ukládající uživatelská data, logovací subsystémy i klientské trackery si zjisti sám z repozitáře (DB moduly, loggery, Sentry/analytics integrace, frontendové cookie handlery, exportní/mazací rutiny).
+Mapovat osobní data, tok do logů/třetích stran, ukložení/retenci/mazání a technické ovládací prvky soukromí. Toto je **technical privacy-gap review**, **not a legal certification** a ne odhad pokut z pouhého kódu.
 
----
+## Předpoklady
 
-#### ⛔ STRIKTNÍ PRAVIDLA AUDITU:
-1. **REŽIM POUZE PRO ČTENÍ (READ-ONLY):** Za žádných okolností neměň kód, nespouštěj databázové skripty ani nesahej do reálných uživatelských dat.
-2. **ŽÁDNÉ ZÁSAHY BEZ POTVRZENÍ:** Žádné úpravy schémat, logování ani cookie mechanismů nesmí být provedeny bez předchozího předložení reportu a výslovného souhlasu uživatele.
-3. **DŮKAZY, NE DOMNĚNKY:** Každý nález dolož odkazem `soubor:řádek` a vysvětlením, jak k porušení ochrany soukromí dochází (např. v jaké situaci se heslo, e-mail nebo IP adresa zapíše do nekódovaného logu).
-4. **ZÁKAZ LOGOVÁNÍ REÁLNÝCH PII:** Pokud při auditu narazíš na reálná osobní data (v testovacích datasetech, seedech nebo konfiguracích), v reportu je maskuj (např. `j***@example.com`).
-5. **KONEC ÚLOHY:** Tvůj výstup končí předložením strukturovaného reportu a čekáním na instrukce.
+Zjisti PII map, cookies/trackery, Sentry/log backends, DB/cache/backups a účel/konfiguraci zpracování. Závěry GDPR/CCPA/ePrivacy dělej podle **jurisdiction**, subjektu a skutečného datového toku. **Legal basis**, record of processing, required consent nebo exception vyžadují odpovídající settings/policy dokument; bez něj `NOT VERIFIABLE FROM REPOSITORY` a doporučení k právnímu přezkumu, ne domnělá absence.
 
----
+Nepošli sebevědomou pravdu o všech právech: agent provede READ-ONLY technickou analýzu a doloží `observed`, `measured`, `calculated`, `inferred`, `settings/policy`. Pro audit nekopíruj produkční data a reálné PII v reportu maskuj/neagreguj zbytečně. Vynechaná oblast může být `N/A` jen po analýze aktuální služby.
 
-#### ROZSAH ANALÝZY:
-Projdi aplikaci, API endpointy, databázi, logovací mechanismy a klientský frontend z pohledu těchto oblastí:
+## Oblasti auditu
 
-1. **Logování a informační úniky (PII in Logs):**
-   - **Logování citlivých parametrů:** Zapisují se do aplikačních logů (či externích služeb typu Datadog, Sentry, CloudWatch) hesla v otevřeném tvaru, platební údaje (čísla karet, CVV), API klíče, session tokeny, rodná čísla nebo zdravotní údaje?
-   - **IP adresy a metadata v logu:** Jsou IP adresy uživatelů anonymizovány / zkracovány (např. pro statistiky), nebo ukládány v plném znění bez právního titulu a retenční politiky?
-   - **URL Query parametry:** Nepředávají se citlivé údaje (tokeny, reset hesla, e-maily) v URL adrese dotazů (`GET /reset?token=...`), které se pak ukládají do access logů proxy serverů, CDN a historie prohlížeče?
-   - **Stacktraces:** Neunikají v produkčních chybových hlášeních citlivé parametry SQL dotazů či hodnoty proměnných?
+1. **PII v logách:** hesla, tokeny, platby/CVV, zdraví, osobní dokumenty a auth/reset parametry URL, gateway/CLI args, SQL bind hodnoty, prod stacktrace/Sentry externí příjemci. U body fields posuď lack redaction a skutečný log path, ne pouze název `logger.info` jako důkaz vytištění tajemství.
+2. **Minimalizace a retence metadata:** ukládej jen účel/nutnost/deletion schedule/least privilege. **IP** v audit/security logu může mít opodstatnění, ale není plošně požadována; přebytečná plná IP bez základu je kandidát minimization/retention policy, ne bezpodmínečná povinnost anonymizovat vše.
+3. **Ukládání a přístup:** hash hesla vs. encryption for personal docs, tenant permissions a modulové omezení, backup/logging access, secret storage a transport klíčů. Zachovej role minimization místo centralizace všech PII do audit nástroje.
+4. **Deletion a životní cyklus:** delete/neověření account/session/reset token/retention soft-delete vs. fyzická/anonymizace. **Article 17 GDPR** obsahuje důvody/výjimky práva na výmaz; rozsah a právní priorita řeší příslušná politika, ne univerzální slib „smaž vše ihned“. Cache/replika/stream mají own lifecycle link.
+5. **Zálohy a obnova:** dokumentuj eliminaci identifikátoru z deletion indexu, **rotation**/expiry a zabránění opětovnému revival při **restore**. V deferred backup deletion modelu dej claimej stav, restorability a suppress list/proces; nežádej zásah do reálných záloh během auditu ani neslibuj okamžitý fyzický výmaz každé zálohy.
+6. **Access a portability:** **Article 20 GDPR** má podmínky a rozsah automatizovaně zpracovaných poskytnutých dat; neexistují univerzální povinnost exportovat všechna interní/security data či backend metadata pod každým právem. Export view/sanitization redactions identita/auth/rate limit oddělit od CSV všech tabulek.
+7. **Cookies a trackery:** nezbytné vs. analytics/marketing, load timing a anonymous identifiers u externích příjemců, granular volba a stejně dostupné odmítnutí. GDPR/ePrivacy opt-in není beze změny CCPA pravidlo; posuď skutečnou jurisdiction/consent dokument/region behavior, registraci consent verze/update.
+8. **Audit trail a neměnnost:** kdy/kdo/jaká operace, hash/sign/append-only efektivne, minimum důkaz na forensic potřebu. Změna účtu, export PII, admin permissions; ne nutně všechno navěky. Retence auditního logu podléhá minimalizaci stejně jako ostatní data.
 
-2. **Ukládání a minimalizace osobních údajů (Data Minimization):**
-   - Dodržuje aplikace princip minimalizace (ukládá se pouze to, co je nezbytné pro danou službu)?
-   - Šifrování citlivých osobních údajů v databázi (Encryption at Rest — hashování hesel je samozřejmost, ale jsou šifrována např. bankovní spojení či osobní dokumenty)?
-   - Jsou přístupová práva k PII v kódu omezena (RBAC — má k nim přístup jen ten modul/uživatel, který je nezbytně potřebuje)?
+## Struktura reportu
 
-3. **Životní cyklus dat a retenční politika (Retention & Deletion):**
-   - **Právo na výmaz (Right to be Forgotten):** Má aplikace implementován bezpečný a kompletní proces smazání uživatele ze všech tabulek, cache a záložních úložišť?
-   - **Soft-delete vs. Hard-delete:** Pokud aplikace používá `is_deleted = true`, dochází po uplynutí zákonné lhůty k fyzickému hard-delete či anonymizaci, nebo data zůstávají v DB navždy?
-   - **Expirace neaktivních účtů a dočasných dat:** Mazání neověřených registrací, expirovaných reset tokenů, starých session a audit logů po uplynutí retenční lhůty.
+- Data inventory: PII typ→zdroj→úložiště/příjemce→retence→tech control; jurisdikce/legal-policy chybějící doklady a `N/A`.
+- `PRIV-XX`: `soubor:řádek` nebo `settings/policy`, konkrétní tok/exposure scénář, závažnost a evidence druh. Technický risk uveď odděleně od právního názoru a neznámých závěrů.
+- Návrh redaction/minimization/consent/candidate deletion flow + roláda obnovy a retain conditions. Nedeklaruj nutnost odstranit IP nebo všechny backups bez evidence required purpose.
+- Dávky s implementačním a privacy/regression risk, test logu bez reálných PII, závazný legal/owner decision u Article 17/20 a ověření restore nevrátí invalidovaná data. Effort/estimate není certifikovaný termín nápravy.
+- Doložené pozitivní klády/controls a čekání na schválení vlastník/datovým odborníkem.
 
-4. **Právo na přístup a přenositelnost dat (Data Portability):**
-   - Poskytuje aplikace možnost exportu uživatelských dat (Data Takeout, např. JSON/CSV export)?
-   - Nezahrnuje export citlivá interní systémová data (např. interní poznámky administrátorů, fraud skóre, hashe hesel)?
-
-5. **Cookies, souhlasy a sledování (Cookies & Consent):**
-   - **Striktní kategorizace:** Jsou cookies rozděleny na nezbytné (technické), analytické a marketingové?
-   - **Odložené načítání trackerů:** Jsou skripty třetích stran (Google Analytics, Meta Pixel, Hotjar atd.) blokovány až do udělení explicitního souhlasu (Opt-In), nebo se načítají okamžitě při vstupu na stránku?
-   - **Stejná dostupnost odmítnutí:** Umožňuje cookie banner stejně snadné odmítnutí jako přijetí (zákaz "dark patterns")?
-
-6. **Audit Trail a neměnnost záznamů (Audit Logging):**
-   - Jsou kritické operace (změna práv, přístup k citlivým PII, změna hesla/e-mailu, export dat) auditovány (kdo, kdy, jaká akce, z jaké IP)?
-   - Je auditní log chráněn proti přepsání či smazání samotnými administrátory (Append-only princip)?
-
----
-
-#### POŽADOVANÝ FORMÁT VÝSTUPU:
-
-### 1. Rychlé shrnutí stavu
-- Celkové hodnocení souladu s ochranou osobních údajů (škála: **kritická rizika pokut a úniků / vážné nedostatky / dobrý stav ochrany soukromí**).
-- TOP 3–5 rizik (např. „hesla a tokeny v plaintextu v aplikačním logu", „analytika spuštěná před udělením souhlasu", „chybějící proces pro výmaz dat").
-
-### 2. Matice nálezů
-U každého nálezu uveď:
-- **ID:** PRIV-XX
-- **Soubor a řádek:** `cesta/k/souboru:radek`
-- **Závažnost:** kritická / vysoká / střední / nízká / informační
-- **Kategorie:** (PII Logging, Minimalizace, Právo na výmaz, Cookies & Consent, Audit Trail, Šifrování)
-- **Popis + ověření v kódu**
-- **Scénář selhání / riziko:** jak k úniku nebo porušení předpisů dochází
-- **Dopad:** právní riziko, pokuta, reputační škoda, ohrožení soukromí uživatelů
-- **Navrhovaná náprava:** jak kód upravit (sanitizace, anonymizace, implementace consent gatingu)
-
-### 3. Rychlé opravy (Quick Wins)
-- Okamžité opravy nevyžadující změnu architektury (např. odfiltrování citlivých klíčů v loggeru).
-
-### 4. Doporučené dávky oprav
-- Rozdělení do dávek s vyhodnocením složitosti a rizika regrese.
-
-### 5. Pozitivní posudek
-- Co je v oblasti soukromí a minimalizace dat implementováno vzorně.
-
----
-Po vygenerování reportu se zastav a počkej, až ti jednotlivé dávky schválím. Neimplementuj nic.
+Počkej po reportu na schválení. Do auditního logu nezasírej vlastní tajemství a nevyhlašuj právní shodu, certifikaci ani pokutu z pouhého patternu.

@@ -1,75 +1,33 @@
-### ÚLOHA: Kompletní bezpečnostní audit aplikace (READ-ONLY)
+# 01 — Bezpečnostní audit (READ-ONLY)
 
-Tvým cílem je provést kompletní bezpečnostní audit aplikace a předložit strukturovaný report nálezů seřazených podle závažnosti. Aplikace musí po opravách odolávat reálným útokům, ne představám o nich.
+## Cíl
 
-Stack, architekturu i klíčové moduly aplikace si zjisti sám z repozitáře (README, `package.json`, entry pointy serveru, API routy, auth middleware).
+Identifikovat konkrétní cesty ke ztrátě důvěrnosti, integrity, dostupnosti nebo obchodních pravidel. Zaměření je OWASP a skutečná data flow, nikoli seznam keywordů automaticky povýšených na zranitelnost.
 
----
+## Předpoklady
 
-#### ⛔ STRIKTNÍ PRAVIDLA AUDITU:
-1. **REŽIM POUZE PRO ČTENÍ (READ-ONLY):** Za žádných okolností nevytvářej, nemaž, needituj ani nespouštěj zápisové operace v repozitáři.
-2. **ŽÁDNÉ OPRAVY BEZ POTVRZENÍ:** Žádná bezpečnostní oprava nesmí být implementována bez předchozího předložení reportu a mého výslovného souhlasu.
-3. **DŮKAZY, NE DOMNĚNKY:** Každý nález dolož odkazem `soubor:řádek` a popisem reálného exploit scénáře.
-4. **ZÁKAZ LOGOVÁNÍ CITLIVÉHO:** Pokud v kódu najdeš skutečné tajemství, v reportu ho NEuváděj celé — pouze popiš, kde je a jakého typu.
-5. **KONEC ÚLOHY:** Tvůj výstup končí předložením strukturovaného reportu a čekáním na instrukce.
+Zjisti stack, entry pointy, API, auth middleware, session/cookie model, prává role, storage, externí služby a závislosti. Rozhodni `N/A` pro oblasti, které projekt nemá. Audit je **READ-ONLY**; žádný útok na živou službu, exploit, seed ani mutace konfigurace bez samostatného schválení.
 
----
+Uveď u každého závěru druh důkazu: `observed`, `measured`, `calculated`, `inferred`, externí `settings/policy`, nebo `NOT VERIFIABLE FROM REPOSITORY`. `file:line` patří skutečnému zdroji; chybějící znaky/protektor popiš prohledaným místem. Neologuj ani necituje přečtené tajemství a osobní údaje. Neznámé hodnoty nebo prostředí nejsou důkazem pass/fail.
 
-#### ROZSAH ANALÝZY:
-Projdi kompletně celý kód aplikace (backend, frontend, konfigurace, build skripty, závislosti, docker/batch soubory) z pohledu těchto oblastí:
+## Oblasti auditu
 
-1. **Autentizace a správa session:**
-   - Uložení hesel (hash algoritmus, sůl, work factor), práce s tokeny/sessions (expirace, rotace, invalidace), cookie flags (HttpOnly, Secure, SameSite), JWT validace, ochrana před bruteforce, reset hesla.
-2. **Autorizace a RBAC:**
-   - Server-side kontrola oprávnění na každém endpointu (ne jen skrytí v UI), IDOR / přímý přístup k cizím objektům přes ID v URL, horizontální i vertikální eskalace práv, admin funkce.
-3. **Validace vstupů:**
-   - SQL injection (parametrizované dotazy vs. string concat), command injection, path traversal (upload/download), mass assignment, velikost a typ vstupu, header injection.
-4. **Escaping a UI bezpečnost (anti-XSS):**
-   - Každé místo, kde jde user data → `innerHTML` / `document.write` / `eval` / inline event handlery, centrální escape utilita a její konzistentní použití, `textContent` vs `innerHTML` sinks, CSP hlavičky.
-5. **CSRF a API bezpečnost:**
-   - CSRF tokeny u state-changing operací, CORS konfigurace, podpisy webhooků.
-6. **Rate limiting a DoS ochrana:**
-   - Limity na login, drahé operace (export, reset), lockout policy, max velikost payloadu, timeouty.
-7. **Informační úniky:**
-   - Stacktraces v produkčních odpovědích, přístupné `*.bak`, `.env`, `node_modules`, debug endpointy, verbose logy, komentáře s hesly/IP.
-8. **Soubory, statické serving a storage:**
-   - Blacklist vs. whitelist přístupů k souborům, upload souboru (typ, velikost, storage mimo webroot), `path.join` traversal.
-9. **Kryptografie:**
-   - TLS, slabé algoritmy (MD5, SHA1, DES), domácí krypto místo osvědčených knihoven, zdroj entropie.
-10. **Závislosti a supply chain:**
-    - Vulnerable packages, nepoužívané balíčky, existence lock file, pinned verze.
-11. **Bezpečnostní hlavičky a PWA specifika:**
-    - CSP, HSTS, X-Frame-Options, Referrer-Policy, Service Worker cache strategy (cachování citlivých API dat), storage citlivých dat v `localStorage`.
-12. **Business logika a zneužití:**
-    - Race conditions při zápisu, záporné hodnoty, bypass validace v klonování objektu, TOCTOU.
+1. **Autentizace a session:** password hash/cost/salt, reset flow, cookie `HttpOnly/Secure/SameSite`, JWT algoritmus/audience/expiry/rotace/invalidace, brute-force ochrana. Pověření jen v klientovi není serverová kontrola.
+2. **Autorizace:** server-side pravidla na každé relevantní akci, RBAC/ABAC, tenant boundary, IDOR/BOLA, horizontální/vertikální eskalace, privilegované funkce.
+3. **Injekce a data flow:** sleduj untrusted zdroj → transformace → sink. Prověř SQL/NoSQL parametrizaci, command argumenty/shell, path canonicalization/traversal, header/SSRf a mass assignment. `eval`, `pickle` nebo `shell=True` je kandidát k důkazu kontextu a trust boundary, ne automaticky prokázaná injekce.
+4. **XSS a výstup:** user-data do `innerHTML`, HTML/script/URL/context sinks, encoding dle kontextu, `textContent` kde patří, DOM vs. stored XSS, CSP jako doplněk místo náhrady escapingu. String v dokumentaci není provedení kódu.
+5. **CSRF/CORS/webhooky:** u ambient cookie/session autority vyžaduj na state-changing operaci efektivní obranu (CSRF token, ověřený Origin nebo ekvivalent). U explicitního Bearer tokenu posuď skutečnou autoritu a CORS předpoklady; token CSRF není plošně povinný. Podepsané webhooky včetně replay/retence a invalidace.
+6. **DoS a limity:** bruteforce, drahé exporty/reset, payload velikost, upload limity, rate/fairness politika, per-operation timeouts a bounded retries. Samotná existence rate limiteru nedokazuje ochranu concurrency/race.
+7. **Úniky a storage:** stacktrace/debug, `.bak`, `.env`, debug endpointy, access/Sentry logy, URL tokeny, komentáře s tajemstvím; upload MIME/size/canonical target mimo webroot a bezpečné MIME servírování.
+8. **Kryptografie:** TLS, entropy, standardní knihovny, šifrovat vs. hashovat. MD5 nebo SHA1 je bezpečnostní problém podle použití pro integritu/heslo/podpis, ne automaticky u nezabezpečeného checksum identifikátoru; DES a vlastní kryptografické konstrukce vyhodnoť jasně s kontextem.
+9. **Supply chain/platforma:** známá CVE balíčků, lock/pin action/base image, HTTP security headers (CSP, HSTS, clickjacking protection, Referrer-Policy), PWA/Service Worker cache citlivých dat a `localStorage` trust boundary.
+10. **Business a concurrency:** znaménko, přeplatek/refund, duplicate submission, ID generation, clone bypass, TOCTOU, limity transakce a race pod sdíleným zápisem. Osamocená kritická logická chyba je nález i bez systematického opakování.
 
----
+## Struktura reportu
 
-#### POŽADOVANÝ FORMÁT VÝSTUPU:
+- Scope, pokrytí a nedostupné zdroje; ne tvůj numerický health score.
+- `SEC-XX`, `soubor:řádek` nebo externí zdroj, kategorie, závažnost, evidence kind, ověřená cesta/předpoklady a dopad.
+- Navrhovaná náprava jako neprovedený návrh, relevantní test/regression risk a explicitní `estimate`, pokud odhaduješ práci/rychlost. Exploit scénář píš jen tam, kde je podložen; jinak `inferred` a potřebný důkaz.
+- Prioritizované dávky P0–P2 a doložené pozitivní chování. Poukaz na `NOT VERIFIABLE FROM REPOSITORY` není kladný posudek.
 
-### 1. Rychlé shrnutí stavu
-- Celkové hodnocení bezpečnosti (škála: **kritická rizika / vážné nedostatky / dobrý stav s drobnými riziky**).
-- TOP 3–5 rizik, která při zneužití způsobí reálnou škodu.
-
-### 2. Matice nálezů
-U každého nálezu uveď:
-- **ID:** SEC-XX
-- **Modul / Soubor:** včetně `soubor:řádek`
-- **Závažnost:** kritická / vysoká / střední / nízká / informační
-- **Kategorie:** (IDOR, XSS, Injekce, Konfigurace, Citlivé údaje, CSRF, Auth, …)
-- **Popis + ověření v kódu**
-- **Exploit scénář:** jak by útočník postupoval krok za krokem
-- **Dopad:** co přesně získá
-- **Navrhovaná náprava:** krátce, bez implementace
-
-### 3. Rychlé opravy (low-hanging fruit)
-- Nálezy, kde oprava < 15 minut práce, dopad výrazný.
-
-### 4. Doporučené dávky oprav
-- Rozdělení nálezů do logických celků s odhadovým rizikem regrese (nízké/střední/vysoké).
-
-### 5. Pozitivní posudek
-- Co je uděláno dobře a stojí za to zachovat.
-
----
-Po vygenerování reportu se zastav a počkej, až ti jednotlivé nálezy schválím. Neimplementuj nic.
+Report předej a čekej na schválení. Nespouštěj útočný test, neimplikuj kompletní bezpečnost z nulového scanner výstupu a neimplementuj před schválením.

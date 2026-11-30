@@ -1,105 +1,50 @@
-### ÚLOHA: Hloubkový audit profilování a optimalizace SQL a databázových dotazů (READ-ONLY)
+# 11 — SQL profilování a optimalizace (READ-ONLY)
 
-Tvým cílem je provést kompletní **profilovací a optimalizační audit všech databázových dotazů** v aplikaci.
-Audit se nezaměřuje pouze na syntaktickou kontrolu kódu, ale aktivně analyzuje **reálný prováděcí plán dotazů (Execution Plan)**, chování databázového optimizeru, indexační pokrytí, paměťovou a I/O náročnost, latenci prvního výsledku (Time to First Result) a škálovatelnost na extrémních datech (99. percentil).
+## Cíl
 
-DB engine (SQLite, PostgreSQL, MySQL, DuckDB, MongoDB atd.), schéma a ORM/driver si zjisti sám z repozitáře (DB moduly, modely, migrace, konfigurace spojení).
+Zmapovat databázové operace a prověřit plány, indexace, datové volumen, latenci prvního/celého výsledku a streamování podle konkrétního engine. Statický kandidát není plán a plán není měření reálné latence. Bez schváleného prostředí/fixture nespouštěj profil ani cílový kód.
 
----
+## Předpoklady
 
-#### ⛔ STRIKTNÍ PRAVIDLA AUDITU:
-1. **REŽIM POUZE PRO ČTENÍ (READ-ONLY):** Za žádných okolností neměň existující kód ani neprováděj zápisy (INSERT, UPDATE, DELETE, ALTER, DROP) do produkčních či vývojových databází.
-2. **BEZPEČNÉ MĚŘENÍ A PROFILOVÁNÍ:** Pro měření používej neinvazivní nástroje (`EXPLAIN`, `EXPLAIN QUERY PLAN`, `EXPLAIN ANALYZE`), read-only transakce (`PRAGMA query_only = ON`, `BEGIN TRANSACTION READ ONLY`) a dočasné paměťové benchmarky.
-3. **DŮKAZY PŘED DOMNĚNKAMI:** Každý identifikovaný problém musí být podložen konkrétním prováděcím plánem, naměřenou latencí (v milisekundách) a odkazem na `soubor:řádek`.
-4. **KONEC ÚLOHY:** Tvůj výstup končí předložením strukturovaného profilovacího reportu a čekáním na instrukce. Žádný kód se neupravuje automaticky.
+Zjisti engine+verzi, ORM/driver, dotazy, bind parametry, triggery/functions a connection target. Při absenci DB označ `N/A`, při absenci přístupu nebo reprezentativního fixture `NOT VERIFIABLE FROM REPOSITORY`. Produkční data nekopíruj ani neloguj; použij syntetická/anonymizovaná autorizovaná data bez ukládání citlivých bind/result hodnot. READ-ONLY znamená i zákaz příkazů se skrytým nebo externím efektem.
 
----
+Uveď `observed`, `measured`, `calculated`, `inferred`, `settings/policy`, `NOT VERIFIABLE FROM REPOSITORY`. Nevyžaduj vždy naměřené ms; bez běhu uveď **not measured** a výsledek optimalizace neprohlašuj za ověřený. Plán a rychlost jsou závislé na engine/config/execution stavu, ne univerzálním slibu.
 
-#### ROZSAH ANALÝZY A PROFILOVACÍ METODIKA:
+## Výchozí povolené operace
 
-Audit projde veškeré dotazy v aplikaci a prověří je podle následujících 9 klíčových pilířů:
+Pouze zdrojově identifikovaný a důvodně bezpečný SELECT lze zkontrolovat v **read-only** připojení na schváleném prostředí:
 
-1. **Kompletní katalog dotazů a datových přístupů:**
-   - Zmapuj všechny SQL dotazy, ORM volání a databázové operace v kódu.
-   - Zařaď je do logických skupin (Vyhledávání, Agregace & Statistiky, Detail entity, Listovací pohledy, Dávkové exporty / Joby).
+- PostgreSQL **`EXPLAIN`** bez analyze, pokud je dotaz a použité funkce/planner behavior ověřený bez nepovolených efektů;
+- SQLite **`EXPLAIN QUERY PLAN`**, nikoli automatické nahrazení syntaxí jiného engine;
+- metadata či read-only query verze `PRAGMA query_only;`, `PRAGMA journal_mode;`, `PRAGMA mmap_size;`, `PRAGMA cache_size;`, `PRAGMA temp_store;` a `PRAGMA synchronous;`.
 
-2. **Analýza prováděcích plánů (`EXPLAIN / EXPLAIN QUERY PLAN`):**
-   - **Full Table Scany:** Identifikuj jakékoliv `SCAN TABLE` nebo Sequential Scany na rostoucích tabulkách.
-   - **Dočasné třídění na disku/paměti:** Odhal `USE TEMP B-TREE FOR ORDER BY` nebo `USE TEMP B-TREE FOR GROUP BY` (situace, kdy databáze musí miliony řádků vytáhnout a seřadit mimo index).
-   - **Index Skip Scany & Spills:** Prověř, zda optimizer správně využívá indexy, nebo zda dochází k hash spillu / temp-file spillu při velkých operacích.
+PostgreSQL read-only transaction je omezená na daný engine/connection. `PRAGMA query_only = ON` omezuje SQLite connection, není to univerzální cross-engine ochrana ani prostředek k odvolání externích efektů. Definici funkce, network volání nebo OS side-effect povožuj za neověřené a vykonání neautorizuj. Neznámá operace ani DML zabalené v transakci/savepointu se nestávají bezpečnými tímto zápisem.
 
-3. **Optimalizace řazení a složených indexů (Composite Indexes):**
-   - **Leftmost prefix pravidlo:** Ověř, zda pořadí sloupců v indexu odpovídá filtrům (`WHERE column_a = ? AND column_b >= ? ORDER BY column_c`).
-   - **Třídění v databázi vs. třídění v aplikaci:** Prověř, zda náročné `ORDER BY` v SQL nenutí databázi k dočasnému B-Tree řazení, pokud by seřazení již vyfiltrovaných stovek řádků v paměti aplikace (Python/Node.js) provedlo za zlomek milisekundy.
-   - **Index-only scans (Krycí indexy):** Prověř možnost přidat často čtené sloupce do krycích indexů, aby se eliminoval nákladný lookup do hlavní tabulky.
+## Operace mimo read-only audit
 
-4. **Časové řezy, streamování a latence prvního výsledku (Time to First Result):**
-   - **Time-Slicing nad velkou historií:** Pokud aplikace prohledává desítky milionů řádků, ověř, zda jsou dotazy děleny do progresivních časových řezů (od nejnovějších k nejstarším) místo jednoho obřího zasekávajícího dotazu.
-   - **Paralelizace a prefetching:** Prověř, zda pipeline přednačítá další časové řezy (např. přes worker pool), zatímco klient již přijímá a vykresluje první dávku dat.
+**EXPLAIN ANALYZE u PostgreSQL/MySQL spouští příkaz.** DML může změnit data a SELECT může volat funkce s DB/external vedlejšími efekty. SQLite nemá tentýž příkazový kontrakt. Nepovažuj transakci/savepoint za způsob, jak odvolat odeslaný e-mail, síťový call nebo jiný externí efekt.
 
-5. **Integrita a linearita ukazatele průběhu (Progress Integrity):**
-   - **Monotónnost a plynulost:** Prověř matematiku výpočtu průběhu (SSE / WebSocket). Ukazatel průběhu nesmí skákat erraticky (např. z 15 na 52) podle počtu nalezených shod, ale musí lineárně a předvídatelně odrážet prozkoumaný fond dat / časové úseky.
-   - **Prevence zamrznutí:** Ověř, že průběžný progress je odesílán i v případě, že daný časový řez nebo blok neobsahuje žádné odpovídající záznamy (nulové výsledky nesmí způsobit freeze ukazatele).
+Skutečné vykonání vyžaduje **samostatného schválení**, disposable non-produkční target a ověřenou neškodnost příkazu i volaných funkcí. Neprováděj takovou operaci automaticky pro splnění číselného reportu.
 
-6. **I/O a paměťové ladění embedded databází (SQLite / DuckDB):**
-   - **Memory-Mapped I/O:** Ověř nastavení `PRAGMA mmap_size` (doporučeno min. 256 MB pro vícesetmegabajtové až gigabajtové soubory) pro přímé čtení z OS page cache bez režie syscallů `read()`.
-   - **Cache a dočasná úložiště:** Prověř velikost mezipaměti (`PRAGMA cache_size = -64000` až `-128000`) a přesun dočasných tabulek do RAM (`PRAGMA temp_store = MEMORY`).
-   - **WAL a Concurrency:** Ověř `PRAGMA journal_mode = WAL` a `PRAGMA synchronous = NORMAL` umožňující souběžné čtení více vlákny bez blokování.
-   - **Connection Lifecycle:** Prověř, zda se v cyklech neotevírají a nezavírají nová spojení; ověř thread-local reuse.
+`PRAGMA journal_mode = WAL`, `PRAGMA synchronous = NORMAL`, změny `mmap_size`, `cache_size` nebo `temp_store` jsou setters/state changes, až odděleně schválený experiment. WAL dovoluje čtenáře vedle jedného writeru, ne obecně nekonečné threads. `synchronous=NORMAL` ve WAL změňuje power-loss **durability** tradeoff. `mmap_size` nemá univerzální minimum, velká cache temp v RAM může zvýšit memory pressure/**OOM**. Měř vliv na konkrétní data/OS a zachovej zálohu/plán rollbacku dle schváleného provozu.
 
-7. **Zátěžové testování na 99. percentilu (Worst-Case Profiling):**
-   - Otestuj chování dotazů nejen na prázdném nebo průměrném stavu, ale na reálném maximu dat:
-     - **Extrémní entity:** Největší kanál / uživatel / tenant v systému (stovky tisíc až miliony záznamů).
-     - **Vysoko-frekvenční filtry:** Vyhledávání nejčastějších stop-slov nebo generických výrazů (`"ahoj"`, `"the"`, `%a%`).
-     - **Neexistující data:** Vyhledávání neexistujících entit (musí skončit okamžitě, nesmí provést neomezený full scan).
+## Oblasti auditu
 
-8. **Odstranění neefektivních stringových operací v podmínkách:**
-   - Prověř dotazy obsahující `SUBSTR()`, `LOWER()`, `INSTR()`, `LIKE '%...%'` aplikované na milionech řádků.
-   - Odhal situace, kde by funkcionální index, FTS5 fulltextová tabulka nebo přesunutí filtrace do paměti po prvotním indexovém ořezu ušetřilo sekundy výpočetního času CPU.
+1. **Catalog a matice relevance:** SQL/ORM/raw calls podle search/statistics/detail/export jobs operation; lazy queries/iterators, bindy bez hodnot secretů, result contract a query count phases.
+2. **Plán/index/sort:** SEC scans/TEMP B-TREE/spills podle datasetu, leftmost prefix, filtrování/kardinálita, composite/covering/partial index a index-only scan. Plánovaný scan je kandidát do doložení workloadu ne automaticky kritiká chyba. Index nové write/lock latency vyžaduje skutečný operational measurement.
+3. **Řazení v DB vs. aplikaci:** nemigruj `ORDER BY` do Pythonu automaticky. U `LIMIT`, keyset/page streamingu a **collation** by došlo ke změně result top-N nebo další page. Proveď result/value/order/error contract ekvivalenci před speed testem.
+4. **Streamování a progress:** time-slice/prefetch potřebuje stable keyset/**snapshot**/merge ordering, stejnou collation a absence duplicates/omissions při concurrent inserts/deletes. Progress je monotónní vzhledem k vyhlášené estimated/completed práci; **nemusí být lineární** s různě velkými partition a skok 15→52 není automaticky chyba. Nula výsledků nesmí zastavit terminál phase/progress signal.
+5. **String/search:** `LOWER/SUBSTR/INSTR/LIKE '%…%'` mohou bránit běžnému B-tree seek, ale **trigram**, FTS5, jiný engine index nebo functional index mohou fungovat. Ověř engine plan, collation, stop words, selectivity a authorization před přidáním FTS.
+6. **Dataset/tail:** largest tenant/high frequency/low selectivity i absence data v synthetic representative fixture. Definuj **missing-data deadline:** povolenou latency/timeout budget; požadavek „neexistující data musí skončit okamžitě bez scanu“ není obecný technický kriterium.
+7. **Connection a overhead:** chyby connection poolů, opakované připojení v cyklu/transaction lifetime, locks, result transfer/deserializace velkých JSON/text/SSE dávek. Embedded/DuckDB concurrency měř dle workloadu; nepřeváděj jeden pattern do PostgreSQL/LRU cache plan.
+8. **SLO a measurement design:** workload/**SLO**, distribuce datasetu, environment, cache **warm** versus **cold**, **sample size**, variance, interleaving/baseline candidate a bounds timeout/retry. P95/P99/worst case jsou různé pojmy; P99 není maximum/worst case a malý počet opakování neposkytuje robustní P99. Reportuj percentile jen při dostatečném reprezentativním vzorku a vysvětli nejistotu.
 
-9. **Nadbytečný přenos dat a deserializace (Over-fetching):**
-   - Prověř zbytečné `SELECT *` u tabulek s velkými textovými či JSON poli.
-   - Zkontroluj režii serializace výsledků do JSONu při velkých dávkách (např. 50 000 záznamů v jednom SSE chunku).
+## Struktura reportu
 
----
+1. Prostředí/data/evidence coverage; nedostupné plány, log/measurement absence a explicitní unknowns, ne vymyšlená celková známka či % zrychlení.
+2. Matici dotazů: `Q-XX`, source, operation, engine, plan (pokud naměřen), latency `not measured` při source-only, evidence druh, workload/srovnání. **Neplň fiktivní výsledky před/po.**
+3. Hypotézu řešení/invariants: index/migration/lock/cost, data/time/cursor/collation/selection, exact rows/values/error semantics a guaranteed ordering před/po. Kandidátní query rewrite není ekvivalentní automaticky.
+4. Schválený ověřovací design: alespoň relevantní funkční regresní + benchmark s baseline/current stejným fixture, order reversal/interleaving, cache a warm/nonwarm opakováním, median a vybraný percentile dle SLO/sample. Sleduj i DB writes/side effects/triggers/guarantees, ne pouze trvání zpracování v aplikaci.
+5. Dávky: first proof of contract, read-only/plan verification na povoleném fixture, teprve potom index migration/query rewrite pro další schválení. Migration/krycí index není automaticky bezpečný 15min quick win; uváděj estimate a rollback/lock verification.
 
-#### POŽADOVANÝ FORMÁT VÝSTUPU:
-
-### 1. Rychlé shrnutí stavu (Executive Summary)
-- Celková známka výkonnosti datových dotazů (**Vynikající / Akceptovatelná / Kritická úzká hrdla**).
-- Shrnutí celkového potenciálu zrychlení (např. *„Zkrácení latence klíčových vyhledávání z 5,1 s na 1,8 s (-65 %)"*).
-- TOP 3 nejzávažnější úzká hrdla (např. *„Chybějící index pro `ORDER BY` nutí SQLite k `TEMP B-TREE` nad 500k řádky"*, *„Chybějící `mmap_size` způsobuje I/O bottleneck na disku"*).
-
-### 2. Matice profilovaných dotazů a naměřených latencí
-| ID | Operace / Endpoint | Soubor a řádek | Původní čas (Baseline) | Stav prováděcího plánu | Identifikovaný bottleneck |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Q-01** | Hledání klíčového slova | `db.py:240` | 5 140 ms | `USE TEMP B-TREE FOR ORDER BY` | Chybí index na čas, SQLite třídí v paměti |
-| **Q-02** | Statistiky kanálu | `stats.py:535` | 1 920 ms | `SEARCH USING INDEX (channel, time)` | Dva separátní GROUP BY nad 500k řádky |
-
-### 3. Detailní rozbor nálezů a optimalizační návrhy
-U každého identifikovaného dotazu:
-- **Kód dotazu a jeho prováděcí plán (`EXPLAIN QUERY PLAN`)**
-- **Konkrétní příčina zpomalení:** (např. filesort, full scan, neoptimální spojení, zbytečná konverze řetězců)
-- **Navrhované řešení:** (úprava indexu, přeuspořádání klauzulí, Python in-memory sort, zavedení streamovaných řezů)
-- **Ověřené / očekávané zrychlení:** před vs. po (např. `690 ms -> 355 ms`)
-
-### 4. Rychlé opravy (Quick Wins)
-- Změny s minimálním rizikem regrese proveditelné do 15 minut (např. přidání `PRAGMA mmap_size`, odstranění zbytečného `ORDER BY`, přidání krycího sloupce).
-
-### 5. Doporučené dávky oprav (Batches)
-- **Dávka 1: Indexace a prováděcí plány** (eliminace `TEMP B-TREE` a full-scanů)
-- **Dávka 2: Streaming, paralelní řezy a plynulost ukazatele průběhu**
-- **Dávka 3: Paměťová konfigurace DB enginu a connection poolu**
-
-### 6. Finální ověřovací benchmark a srovnání časů (Před vs. Po) — POVINNÉ
-Po schválení a implementaci optimalizací agent **VŽDY spustí nový srovnávací benchmark**, exaktně přeměří latence dotazů (alespoň 20–40 opakovaných měření pro výpočet průměru i 95. percentilu) a na konci předloží přehlednou srovnávací tabulku před vs. po:
-
-| Operace / Dotaz | Původní čas (Avg / P95) | Optimalizovaný čas (Avg / P95) | Zrychlení Avg (%) | Zrychlení P95 (%) | Doložený stav (Prováděcí plán) |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Q-01** | 5 140 ms / 6 200 ms | 1 120 ms / 1 450 ms | **-78,2 %** | **-76,6 %** | `SEARCH USING INDEX` (TEMP B-TREE eliminován) |
-
-> 🔴 **Pravidlo verifikace (Evidence before assertions):** Žádná optimalizace nesmí být považována za dokončenou bez reálného spuštění nového testu/benchmarku a doložení exaktního rozdílu naměřených časů před a po úpravě.
-
----
-
-Po vygenerování prvotního auditního reportu se zastav a počkej na schválení konkrétních optimalizací. Neupravuj kód bez potvrzení. Po schválení a realizaci úprav vždy povinně proveď krok 6 (nové srovnávací měření a zápis rozdílu časů).
+Po reportu se zastav pro samostatné schválení. Když nelze bezpečně změřit, uváděj omezení, ne simulovaná data a čísla.

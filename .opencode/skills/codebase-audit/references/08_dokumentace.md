@@ -1,66 +1,31 @@
-### ÚLOHA: Kompletní audit dokumentace a znalostní báze aplikace (READ-ONLY)
+# 08 — Audit dokumentace a znalostní báze (READ-ONLY)
 
-Tvým cílem je zajistit, aby kdokoliv nový (vývojář, admin, podpora) pochopil aplikaci pouze z dokumentace — bez nutnosti číst zdrojový kód.
+## Cíl
 
-Typ aplikace a cílové publikum dokumentace si zjisti sám z repozitáře (README, stávající `.md` soubory, složka `docs/`, docstringy).
+Prověřit, zda cílová **role** dokáže bezpečně vykonat svůj **task** s aktuální dokumentací: spustit, rozšiřovat, používat, provozovat nebo obnovit aplikaci. Dokumentace nemá kopírovat celý zdrojový kód ani každý projekt nutit k DB/API/deployment/GDPR příručce.
 
----
+## Předpoklady
 
-#### ⛔ STRIKTNÍ PRAVIDLA AUDITU:
-1. **REŽIM POUZE PRO ČTENÍ (READ-ONLY):** Za žádných okolností nevytvářej, nemaž, needituj ani nespouštěj zápisové operace v repozitáři.
-2. **ŽÁDNÉ ZMĚNY BEZ POTVRZENÍ:** Žádný soubor nesmí být vytvořen/upraven bez mého výslovného souhlasu.
-3. **DŮKAZY, NE DOMNĚNKY:** Každý nález dolož odkazem na konkrétní soubor (nebo jeho absenci).
-4. **KONEC ÚLOHY:** Tvůj výstup končí předložením strukturovaného reportu a čekáním na instrukce.
+Zjisti typ projektu (app, library, CLI, prototype), uživatele/operátora, publikační/kontrakt povinnosti a existující indexy. Nejprve **applicability matrix**: `N/A` pro neexistující systém, například projekt **without a database** nemá dostat kritičnost za chybějící DB migration runbook. **READ-ONLY**, bez úprav dokumentace před schválením.
 
----
+Druhy důkazů: `observed`, `measured`, `calculated`, `inferred`, `settings/policy`, `NOT VERIFIABLE FROM REPOSITORY`. Chybný text má `soubor:řádek`. Absenci dolož **searched entry points**, například README + docs index + očekávaná `/docs/deployment.md`, nikoli vymyšleným řádkem neexistujícího souboru. Externí policy knowledge zdroj udej bez tajemství.
 
-#### ROZSAH ANALÝZY:
-Projdi celý repozitář a všechny existující dokumentační artefakty z pohledu těchto oblastí:
+## Oblasti auditu
 
-1. **README a onboarding:**
-   - Aktuální README obsahující: co aplikace dělá, stack, prerekvizity, jak spustit (dev i produkce), jak testovat, kde jsou entry pointy.
-2. **Dokumentace architektury:**
-   - Popis adresářové struktury (proč je co kde), klíčová design rozhodnutí (proč tento přístup), textový popis flow dat (request → middleware → handler → DB → response).
-3. **API dokumentace:**
-   - Seznam endpointů, request/response formáty, chybové kódy, příklady volání (curl / fetch), verzování API.
-4. **Deployment a operace:**
-   - Jak se aplikace nasazuje, konfigurace env proměnných a jejich význam, monitoring, zálohování, rollback postup, relevantní skripty.
-5. **Datový model:**
-   - Schéma DB (tabulky, vztahy, vysvětlení entit a jejich životního cyklu).
-6. **Bezpečnost a compliance:**
-   - Popis autentizačního/autorizačního flow, zacházení s citlivými údaji, GDPR aspekty (pokud relevantní).
-7. **Inline komentáře:**
-   - Public API funkce zdokumentovány (JSDoc/docstring), netriviální business logika má kontext, TODO/FIXME mají vlastníka a datum.
-8. **Uživatelská dokumentace:**
-   - Uživatelská příručka, FAQ, popis funkcí, screenshoty — pokud jsou pro typ aplikace relevantní.
-9. **Changelog:**
-   - Je udržován? Release poznámky srozumitelné uživatelům? Verzování konzistentní napříč projektem?
+1. **README a onboarding:** účel/scope/stack, requirements, setup, run/dev/test, entry points. Such runbook popisuj podle evidence aktuální konfigurace, ne generickým příkazem který host nepodporuje.
+2. **Architektura a rozhodnutí:** modulové hranice, datová/request flow, ADR a tradeoff/proč. Malý projekt může mít popis v README; rozsáhlý diagram není povinnost sama o sobě.
+3. **API/publikační kontrakt:** pouze pokud existuje veřejné API/library/CLI; supply/request/response/auth/chyby/verze, function options/side-effects a příklady, které jsou zkontrolovatelné. Interní funkci nedokumentuj uměle jako veřejnou API, pokud není.
+4. **Deployment a operace (pokud existují):** legit target prerekvizity, env názvy/defaults bez secret hodnot, release/config order, monitoring, backup, migration a rollback/runbook. Jména skutečných skriptů a cílových Operačních systémů musí odpovídat repozitáři.
+5. **Data/lifecycle/model:** existující datová schémata/entity, retention/ownership/PII, queue/dedup/fixtures. NoSQL nemá být přemalován na relační tabulku pro checklist; embedded program nemá nutně diagram distribuované DB.
+6. **Bezpečnost, privacy a recovery:** auth hranice a odpovědnost, secret handling link, logová data, legal/policy reference a oprávnění, incident/kontakt. Framework report není legal certification; chybějící GDPR sekce u knihovny bez PII je `N/A`.
+7. **Inline a API docs:** veřejné API/komplikované invariants/stavové preconditions/cancellation, podle potřeby. Komentář že inkrementuje číslo je šum; chybějící rozpracování netriviální safety role je konkrétní mezera.
+8. **Uživatelské úkoly a releases:** všední/edge i failure path pro end user/support, FAQ/screenshots pokud pomáhají, changelog/release migration podle projektu. Desktop app a developer SDK mají odlišné potřeby.
 
----
+## Struktura reportu
 
-#### POŽADOVANÝ FORMÁT VÝSTUPU:
+- Applicability map role/task → expected doc → observed location nebo odůvodněné `N/A`; shrnutí blokujících úkolů nikoli automaticky „žádná dokumentace = kritické“.
+- `DOC-XX`: špatný `soubor:řádek`, nebo prohledané vstupní body a očekávané umístění chybějícího obsahu. Kategorie, role/task, důkaz a konkrétní nevykonatelný krok.
+- Doplněný text/struktura jako návrh: zodpovědná role, zdrojový odkaz a podmínky/překážky. Effort/dopad označ `estimate` a doprovod konkrétní verification (např. nováček dokáže bezpečně spustit fixture, odkazy existují, příkaz odpovídá aktuální platformě).
+- Cílová minimální struktura pro tento typ projektu, dávky s prioritou a zachování platných částí. Nezačínej s kompletní přepis všech Markdown souborů.
 
-### 1. Rychlé shrnutí stavu
-- Celkové hodnocení dokumentace (škála: **žádná dokumentace = kritický stav / fragmentovaná / dobře zdokumentováno**).
-- TOP 3–5 mezer, které nejvíce brání novému člověku zapojit se do projektu.
-
-### 2. Matice nálezů
-U každého nálezu uveď:
-- **ID:** DOC-XX
-- **Soubor / Oblast:** co chybí nebo je chybné
-- **Kategorie:** (Onboarding / Architektura / API / Deployment / Datový model / Komentáře / Uživatelská / Changelog)
-- **Závažnost:** kritická (nezbytná pro spuštění/udržování) / vysoká / střední / nízká
-- **Popis + co přesně chybí / je špatně**
-- **Navrhovaná náprava:** co doplnit / opravit / přesunout
-
-### 3. Rychlé výhry (quick wins)
-- Návrhy, kde oprava < 30 minut.
-
-### 4. Cílová struktura dokumentace
-- Konkrétní návrh, jak má dokumentace vypadat po dokončení oprav (seznam souborů a jejich obsahu).
-
-### 5. Doporučené dávky
-- Logické celky, každý samostatně schvalovatelný.
-
----
-Po vygenerování reportu se zastav a počkej, až ti jednotlivé dávky schválím. Neimplementuj nic.
+Report předej a čekej na schválení. Neprohlašuj dokumentaci úplnou z její existence nebo dokumentačního checklistu.

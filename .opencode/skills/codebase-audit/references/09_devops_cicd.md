@@ -1,83 +1,32 @@
-### ÚLOHA: Kompletní audit DevOps, CI/CD a kontejnerizace (READ-ONLY)
+# 09 — Audit DevOps, CI/CD a kontejnerizace (READ-ONLY)
 
-Tvým cílem je provést důkladný audit CI/CD pipeline, buildovacích skriptů, kontejnerizace (Docker), správy tajemství a infrastructure-as-code (IaC). Odhalit slabiny, které by útočníkovi umožnily kompromitovat buildovací prostředí, propašovat škodlivý kód do produkce nebo odcizit produkční tajemství.
+## Cíl
 
-CI/CD platformu (GitHub Actions, GitLab CI, Bitbucket Pipelines), Dockerfile, compose soubory i deployment skripty si zjisti sám z repozitáře (`.github/workflows`, `.gitlab-ci.yml`, `Dockerfile`, `docker-compose.yml`, Helm charty, Makefile, `deploy.sh` atd.).
+Posoudit build/deployment integritu, nejmenší oprávnění, tajemství, supply chain, kontejnery a skutečně vymáhané externí kontroly. Zaměřit se na konkrétní zneužitelnou propagaci cizího kódu, secretu nebo neověřeného bootloaderu do release.
 
----
+## Předpoklady
 
-#### ⛔ STRIKTNÍ PRAVIDLA AUDITU:
-1. **REŽIM POUZE PRO ČTENÍ (READ-ONLY):** Za žádných okolností neměň workflow soubory, nespouštěj buildy, neměň tagy ani netlač commity do repozitáře.
-2. **ŽÁDNÉ ZÁSAHY BEZ POTVRZENÍ:** Žádná změna konfigurace CI/CD nesmí být provedena bez předložení reportu a výslovného souhlasu uživatele.
-3. **DŮKAZY, NE DOMNĚNKY:** Každý nález dolož odkazem `soubor:řádek` a popisem reálného scénáře (např. jak by útočník přes Pull Request získal produkční secret).
-4. **ZÁKAZ UVÁDĚNÍ SECRETŮ:** Pokud v repozitáři nebo workflow souboru narazíš na hardcoded tajemství, v reportu ho nikdy neuváděj celé — pouze uveď typ a přesné umístění.
-5. **KONEC ÚLOHY:** Tvůj výstup končí předložením strukturovaného reportu a čekáním na instrukce.
+Zjisti CI platformu, triggery, build scripts, image/stage inheritance, Compose/Kubernetes/cloud/orchestrator a packaging. Neexistující pipeline/platforma dostane `N/A`. **READ-ONLY**: neměnit workflows, netagovat, nepushovat, nespouštět deployment/build v audit fázi. Tajemství nikdy necitovat ani nevypisovat, mask logů není důkaz neexistence úniku.
 
----
+Označ druh důkazu `observed`, `measured`, `calculated`, `inferred`, `settings/policy`, `NOT VERIFIABLE FROM REPOSITORY`. Externí branch/environment protection je ověřitelná relevantním repository/cloud exportem/screenshotem/API dokladem, nikoli vymyšleným soubor:řádek. Nepřeváděj automaticky neznámý stav na fail/pass.
 
-#### ROZSAH ANALÝZY:
-Projdi kompletně veškerou buildovací a konfigurační infrastrukturu projektu z pohledu těchto oblastí:
+## Oblasti auditu
 
-1. **GitHub Actions / CI/CD Workflow Security:**
-   - **Trigger události a PR bezpečnost:** Zneužití `pull_request_target` v kombinaci s `checkout` kódu z forku (umožňuje spuštění cizího škodlivého kódu s přístupem k produkčním secretům repozitáře).
-   - **Práva tokenu (`permissions`):** Jsou práva `GITHUB_TOKEN` omezena na minimum (`permissions: read-all` / `contents: read`), nebo má workflow implicitně plná práva k zápisu do repozitáře (`write`)?
-   - **Pinning akcí a závislostí:** Používají třetí strany v `uses:` neměnný commit SHA hash (např. `actions/checkout@b4ffde...`), nebo pouze pohyblivý tag/větev (`@v4`, `@main`), který může útočník přepsat (Supply Chain Poisoning)?
-   - **Script Injection ve workflows:** Vkládání uživatelských vstupů (např. `${{ github.event.issue.title }}`, branch name) přímo do `run:` bloků (Command Injection v runneru).
+1. **CI event a secrets trust boundary:** kombinace `pull_request_target`/fork checkout/privileged context, environment approvals, cache/artifact poisoning a reusable workflow kontrakt. Kde je neověřený vstup oddělit od tajemství, spočítej skutečnou cestu ne jen název triggeru.
+2. **Least privilege:** explicitní pouze potřebné scope, typicky `contents: read` pokud stačí. `read-all` není nejmenší oprávnění pro úlohu, která potřebuje jeden scope; přidělovat `write` jen právě potřebnému jobu/stepu s důvodem. OIDC a deploy role auditovat stejně.
+3. **Action a dependency pinning:** externí akce pinnout plným commit SHA, například ukázkově `org/action@0123456789abcdef0123456789abcdef01234567` (jen formát 40 hex, při opravě použij skutečný ověřený commit). Tag/branch není immutable důkaz. `uses: ./local` je lokální zdroj v rámci jeho vlastní integrity. Docker obraz má jiný `digest`, nenech se zmást jednou alias hash kontrolou.
+4. **Script injection:** issue/PR titul/branch/webhook vstup přímo do `run` nebo JavaScript eval escapování shellu nesmí být spoléháno; použij environment přenos a bezpečný literal quoting podle runner interpreteru. Prověř interpolaci, race checkoutu a permissions.
+5. **Secrets a artefakty:** vault/environment references, `env` dump/`echo`, postraní build logs, přenosné third party artifact hashes, lockfile and deterministic install, vulnerability report. Nespouští automatické security scanner job in read-only; vyhodnoť dostupný výstup nebo jeho mezeře.
+6. **Docker stages/runtime:** finální stage efektivní `USER`, zděděný alias/non-root proti root/UID 0, neznámá USER proměnná nebo base default, multi-stage build separace SDK, minimální potřebný dependency set, image version/digest. Static check je kandidát; effective runtime UID/config vyžaduje image/host evidence podle oprávnění.
+7. **Health, resource a network:** HEALTHCHECK relevantní mechanismus v Dockerfile, **Compose**, **Kubernetes** nebo platformě; chybějící Dockerfile instrukce není automaticky absence funkce. CPU/memory/pids limity, read-only fs, secret mounts, network binding a interní DB/cache portu. `0.0.0.0` je kandidát vystavení, ne důkaz chybějící auth.
+8. **`.dockerignore` a konfigurace:** build context vyloučí `.git`, skutečné `.env`, lokální logs, privátní klíče, node_modules; example placeholder oddělit. Relevantní rootless/capability no-new-privileges a entrypoint signal/hanging proces.
+9. **Branch protection/release integrity:** cloud/repo required checks/reviews/direct pushes, required signing pokud politika požaduje, environment protection/reviewers. To jsou externí settings doklady, ne povinná deklarace v YAML. Proveď ověření jen autorizovaným read-only způsobem; výchozí doporučení neoznačuj ověření maturity.
 
-2. **Správa tajemství a prostředí (Secrets Management):**
-   - Jsou tajemství (API klíče, deploy klíče, tokeny) uložena v zabezpečeném vaultu / Environment Secrets, nebo jsou hardcoded v compose/workflow souborech?
-   - Ochrana před únikem secretů do build logů (nebezpečné `set-output`, `echo "$SECRET"`, tisk proměnných prostředí přes `env`).
-   - Jsou produkční secrety chráněny vyžadovaným schválením před nasazením (Environment Protection Rules / Reviewers)?
+## Struktura reportu
 
-3. **Kontejnerizace a Dockerfile:**
-   - **Root vs. Non-Root:** Běží aplikace v kontejneru pod neprivilegovaným uživatelem (`USER appuser`), nebo jako `root`?
-   - **Základní obrazy (Base images):** Používají se minimalizované a udržované obrazy (Alpine, Distroless, slim), s pinned konkrétní verzí (ne `:latest`)?
-   - **Multi-stage builds:** Jsou buildovací nástroje (kompilátory, zdrojové kódy, SDK) odděleny od finálního runtime obrazu?
-   - **`.dockerignore`:** Existuje soubor `.dockerignore`? Zabraňuje odeslání `.git`, `.env`, lokálních logů, privátních klíčů a `node_modules` do Docker build kontextu?
-   - **Healthcheck:** Obsahuje Dockerfile instrukci `HEALTHCHECK` pro včasnou detekci zaseknutí kontejneru?
+- Map trigger→token→artifact→deploy, runtime platforma a konkrétní N/A pro orchestrator/není CI.
+- `OPS-XX`: `soubor:řádek` pro konfiguraci nebo settings/policy zdroj pro externí stavy, scénář fork/secrets/permissions/authorization s reálným dopadem. Imaging plány u root jen jako kandidát, když chybí runtime.
+- Náprava least privilege + immutable refs + boundary + validation venue. Dávka deployment/changes **estimate** effort a regression risk, test na bezpečné CI sandbox/images, nikoli přímý commit/push do produkce audit fáze.
+- Pozitivně doložené pinning/protektory a explicitní `NOT VERIFIABLE FROM REPOSITORY` pro nepřístupný environment.
 
-4. **Docker Compose & Lokální orchestrační prostředí:**
-   - Jsou porty služeb (databáze, cache) vystaveny do všech rozhraní (`0.0.0.0:5432`), nebo jsou izolovány na interní síti kontejnerů / `127.0.0.1`?
-   - Používají se výchozí hesla (např. `POSTGRES_PASSWORD=postgres`), která by mohla uniknout do produkce?
-   - Omezení zdrojů: Jsou nastaveny limity na CPU a paměť (`limits: cpus, memory`), aby kontejner nemohl vyhladovět hostitele (OOM DoS)?
-
-5. **Artefakty, závislosti a dodavatelský řetězec (Supply Chain):**
-   - Jsou závislosti v projektu striktně uzamčeny lockfilem (`package-lock.json`, `poetry.lock`, `pnpm-lock.yaml`, `Pipfile.lock`, `Cargo.lock`)?
-   - Používá CI/CD příkazy garantující shodu s lockfilem (`npm ci` místo `npm install`, `poetry install --frozen` apod.)?
-   - Automatická kontrola zranitelností závislostí v CI (`npm audit`, `pip-audit`, `trivy`, `snyk`, `dependabot`).
-
-6. **Branch Protection a integrita repozitáře:**
-   - Je hlavní větev (`main`/`master`) chráněna proti přímému pushování (`branch protection` / `required pull request reviews`)?
-   - Vyžaduje se úspěšný průchod testů a linteru před mergem?
-   - Je vynuceno podepisování commitů (Signed commits)?
-
----
-
-#### POŽADOVANÝ FORMÁT VÝSTUPU:
-
-### 1. Rychlé shrnutí stavu
-- Celkové hodnocení DevOps a CI/CD bezpečnosti (škála: **kritická rizika / vážné nedostatky / zabezpečený pipeline**).
-- TOP 3–5 nejzávažnějších rizik (např. „potenciální RCE přes pull_request_target", „unikající secret v logu", „kontejner běžící pod rootem").
-
-### 2. Matice nálezů
-U každého nálezu uveď:
-- **ID:** OPS-XX
-- **Soubor a řádek:** `cesta/k/souboru:radek` (např. `.github/workflows/deploy.yml:34`)
-- **Závažnost:** kritická / vysoká / střední / nízká / informační
-- **Kategorie:** (Workflow Injection, Secrets, Docker, Supply Chain, Permissions, Network)
-- **Popis + ověření v kódu**
-- **Exploit scénář:** jak přesně by útočník slabinu zneužil (krok za krokem)
-- **Dopad:** co útočník získá (např. kompromitace produkčního serveru, odcizení AWS/DB klíčů)
-- **Navrhovaná náprava:** stručný popis správné konfigurace
-
-### 3. Rychlé opravy (Quick Wins)
-- Nálezy, kde je oprava otázkou několika řádků konfigurace a má okamžitý bezpečnostní dopad.
-
-### 4. Doporučené dávky oprav
-- Rozdělení do logických celků (Priorita P0 až P2) s odhadem rizika regrese.
-
-### 5. Pozitivní posudek
-- Co je v CI/CD a infrastruktuře nastaveno správně a odpovídá osvědčeným postupům.
-
----
-Po vygenerování reportu se zastav a počkej, až ti jednotlivé dávky schválím. Neimplementuj nic.
+Report předej a počkej na schválení. Neprováděj build a nezapisuj workflow změnu automaticky.

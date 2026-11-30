@@ -1,56 +1,44 @@
-# Audit šablony — návod k použití
+# Audit reference — výběr metodiky
 
-Sada READ-ONLY audit šablon pro kompletní analýzu aplikace. Agent si stack, moduly a kontext zjistí sám z repozitáře — soubory stačí zkopírovat do projektu a předat agentovi.
+READ-ONLY reference návazné na hlavní `SKILL.md`. Nejprve identifikuj projekt, jeho cíl a reálné plochy; neprovozuj univerzální checklist jako důkaz kalidad každé aplikace. Každá oblast používá `N/A`, evidence `observed` / `measured` / `calculated` / `inferred`, externí `settings/policy` a `NOT VERIFIABLE FROM REPOSITORY` pro neznámý stav.
 
-## Soubory
+## 11 základních oblastí
 
-| Soubor | Oblast | Hlavní zaměření |
+| Soubor | Oblast | Rozsah a poznámky |
 | :--- | :--- | :--- |
-| `01_bezpecnost.md` | Bezpečnost | OWASP, auth, RBAC, injekce, XSS, CSRF, rate limit |
-| `02_databaze.md` | Databáze & Data | Schéma, integrita, transakce, migrace, zálohy, NoSQL, Cache (Redis), fronty (Rabbit/Celery) |
-| `03_testovani.md` | Testování (Backend & E2E) | Testovací pyramida — Backend unit/integrace (API, DB, middleware) + Frontend komponenty & Playwright E2E |
-| `04_vykon.md` | Výkon | Backend, DB, bundle, rendering, memory leaky, async event loop |
-| `05_kvalita_kodu.md` | Kvalita kódu | SOLID, duplikace, mrtvý kód, architektura, typová bezpečnost |
-| `06_ux_ui.md` | UX & UI | Navigace, formuláře, feedback, stavy načítání, empty states |
-| `07_pristupnost.md` | Přístupnost | WCAG 2.2 AA, klávesnice, čtečky, sémantika, kontrast |
-| `08_dokumentace.md` | Dokumentace | README, API docs, deployment manuál, changelog |
-| `09_devops_cicd.md` | DevOps & CI/CD | GitHub Actions, secrets v CI, Dockerfile (root vs user), lockfile integrity |
-| `10_compliance_privacy.md` | Soukromí & Compliance | GDPR, PII v logách/Sentry, právo na výmaz, cookie consent, audit trail |
-| `11_profilovani_sql_dotazu.md` | Profilování & Optimalizace SQL dotazů | Prováděcí plány (EXPLAIN QUERY PLAN), temp B-tree, mmap, latence, streamování & linearita progressu, zátěž 99. percentilu |
+| [01_bezpecnost.md](01_bezpecnost.md) | Bezpečnost | OWASP, auth a sessions, RBAC/IDOR, data flow/injection/XSS/CSRF, storage, supply chain |
+| [02_databaze.md](02_databaze.md) | Databáze a data | Constraints, transakce, migrace dle nástroje, obnovení, NoSQL/cache/fronty |
+| [03_testovani.md](03_testovani.md) | Testování | Relevantní pyramidové mezery, fail-closed disposable test cíl a teardown, komponenty/E2E jen když existují |
+| [04_vykon.md](04_vykon.md) | Výkon | Celý operation pipeline, call/byte/memory evidence, DB/backend/frontend/network |
+| [05_kvalita_kodu.md](05_kvalita_kodu.md) | Kvalita kódu | Architektura, izolované kritické chyby i vzory, duplikace, mrtvý kód, complexity jako signal |
+| [06_ux_ui.md](06_ux_ui.md) | UX a UI | Navigace, formuláře/validace vhodná ke kontextu, feedback, IME/async/optimistic recovery |
+| [07_pristupnost.md](07_pristupnost.md) | Přístupnost | Kognitivní/motorické/zrakové bariéry, správné WCAG 2.2 SC, rendered/manual testy; není kompletní certifikace |
+| [08_dokumentace.md](08_dokumentace.md) | Dokumentace | Role/task evidence, onboarding/API/runbook/model dle applicability, prohledané lokace chybějících dat |
+| [09_devops_cicd.md](09_devops_cicd.md) | DevOps a CI/CD | Workflows, secrets/minimal scopes, pinned actions, Docker final stage a externí branch/environment evidence |
+| [10_compliance_privacy.md](10_compliance_privacy.md) | Privacy | Technický privacy gap, PII/logy, minimalizace/retence/restore/consent a jurisdikce, ne právní certifikace |
+| [11_profilovani_sql_dotazu.md](11_profilovani_sql_dotazu.md) | SQL profilování | Engine-specifické plány, read-only connection, result equivalence, indexace, správný benchmark/SLO |
 
-## Doporučený postup kompletní analýzy
+## Volitelná specializace
 
-### 1. Pořadí auditů (od kritických po kosmetické)
+| Soubor | Kdy ji použít | Hlavní bezpečnostní hranice |
+| :--- | :--- | :--- |
+| [12_nativni_windows_vykon.md](12_nativni_windows_vykon.md) | **volitelná** reference pro Windows/native filesystem/cleanup procesy včetně mechanismů probíraných u W11 Deep Cleaner | Capture vs. fresh final mutation gate, per-path reparse/ancestor/process, bounded cancellation/drain, shell/multi-path audit, DISM exclusivity, bez reálných destruktivních benchmarků |
 
-```text
-1. 01_bezpecnost.md          → Bezpečnost má nejvyšší prioritu (kritická rizika se řeší hned)
-2. 09_devops_cicd.md         → Build & deployment pipeline (ochrana CI/CD a produkčních secretů)
-3. 02_databaze.md            → Integrita dat (ztráta dat = nevratné škody)
-4. 10_compliance_privacy.md  → Ochrana osobních údajů (pokuty, úniky PII v logách)
-5. 03_testovani.md          → Testovací záchranná síť (Backend & E2E = pojistka pro všechny další opravy)
-6. 04_vykon.md               → Škálovatelnost a propustnost
-7. 11_profilovani_sql_dotazu.md  → Prováděcí plány SQL dotazů, indexy a eliminace temp B-tree/bottlenecků
-8. 05_kvalita_kodu.md        → Technický dluh a udržovatelnost
-9. 06_ux_ui.md               → Uživatelská přívětivost
-10. 07_pristupnost.md        → Přístupnost (a11y)
-11. 08_dokumentace.md        → Dokumentace nakonec (dokumentuješ už opravený a finální stav)
-```
+Volitelná reference není dvanáctou povinnou součástí každého auditního režimu. W11 implementace nebo experimenty nespouštěj pouze na základě načtení této reference.
 
-### 2. Proces pro každý audit
+## Doporučený řetězec
 
-1. **Spusť audit** — předej agentovi MD soubor, počkej na report (READ-ONLY, nic se nemění).
-2. **Vyhodnoť report** — projdi matici nálezů, označ co schvaluješ / zamítáš / odkládáš.
-3. **Schvaluj dávky** — nech opravovat po jednotlivých dávkách, ne vše najednou.
-4. **Ověř regresi** — po každé dávce spusť lint + verify + test suite projektu.
-5. **Teprve pak další dávka / další audit**.
+1. Uživatelský cíl a **scope** (backend, frontend, data, native I/O, CI, compliance, UX).
+2. **Aplikovatelnost:** relevantní oblast/technology, důkaz z repozitáře a nedostupné zdroje, seznam `N/A`.
+3. Analýza od kritických → doporučovaných oblastí; ne nutně všechny čtyři role tam, kde plocha neexistuje.
+4. **Volitelný Python skener:** `scripts/audit_scan.py <root>` relativně k skill base; spuštění musí být autorizováno. Výstup je heuristický kandidát s počty/error stavy, ne důkaz bezpečnosti.
+5. **Report:** source `soubor:řádek` pro obsah, externí evidence/settings nebo přesně prohledané entry pointy pro absence, druh evidence, dopad, estimate, dávka opravy a verification.
+6. Předání uživateli a čekání na schválení konkrétních dávek. Implementace a mutující měření jsou ošetřené samostatně.
 
-### 3. Klíčové pravidlo: testy před velkým refaktoringem
+## Časté chybné praxi, kterou reference odmítají
 
-Audity **01 (bezpečnost)**, **09 (CI/CD)** a **02 (databáze)** udělej a oprav **před** velkým refaktoringem z **05 (kvalita kódu)**. Pro bezpečný refaktoring ale potřebuješ testovací síť z **03 (testování)** — jinak poznáš regresi až v produkci.
-
-### 4. Poznámky
-
-- Každý audit spouštěj v **nové konverzaci** (čistý kontext, agent není ovlivněn předchozími nálezy).
-- Reporty ukládej do projektu (např. `audit/reporty/RRRR-MM-<oblast>.md`) — sleduješ pokrok a předejdeš opakování.
-- Audity **01, 09 a 02** po dokončení oprav **zopakuj** — ověří, že opravy nezavedly nové problémy.
-- Všechny šablony vynucují READ-ONLY režim, doložené nálezy (`soubor:řádek`) a čekání na schválení před jakoukoliv implementací.
+- `EXPLAIN ANALYZE`, migrace, truncate či PRAGMA setter považovat za read-only inspekci.
+- Měřená čísla/user dopady/health score vymýšlet z pouhé existence kódu nebo patternu.
+- Každý scanner hit převést na prokázaný exploit, absenci nastavení mimo repozitář na existentní kód, a menší line count na kvalitu.
+- Při optimalizaci delete/cleanup odstranit fresh identity/reparse boundary, pending drain, exact per-path account nebo safeness pro zkrácení času.
+- Prezentovat zkopírované pokyny jako globální instrukci přepsáním cizího OpenCode configu; instalace má spravované umístění a bezpečnostní transakci.
