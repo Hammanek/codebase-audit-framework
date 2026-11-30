@@ -167,5 +167,189 @@ class ScannerContractTests(ScannerTestCase):
         self.assertEqual(status, 2)
 
 
+class AstAndConfigurationTests(ScannerTestCase):
+    def test_python_literals_and_comments_are_not_executable_calls(self):
+        self.require_scan_api()
+        self.write("data.py", '''\
+"""eval(user_value) and pickle.loads(data)"""
+# subprocess.run(command, shell=True)
+message = "subprocess.run(command, shell=True)"
+script = "eval(user_value)"
+real = object()
+''')
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result), [])
+        self.assertEqual(result.files_scanned, 1)
+
+    def test_subprocess_nested_multiline_shell_and_timeout(self):
+        self.require_scan_api()
+        self.write("commands.py", '''\
+import subprocess as process
+process.run(
+    ["tool", str(value)],
+    shell=True,
+)
+process.run(["tool", str(value)], timeout=5)
+process.Popen("example", shell="yes", timeout=2)
+''')
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result).count("SEC-SHELL"), 2, result.findings)
+        self.assertEqual(self.ids(result).count("SEC-TIMEOUT"), 2, result.findings)
+        missing = next(item for item in result.findings if item["id"] == "SEC-TIMEOUT")
+        self.assertEqual(missing["location"], "commands.py:2")
+        self.assertNotIn("proven injection", missing["desc"])
+        shell = next(item for item in result.findings if item["id"] == "SEC-SHELL")
+        self.assertIn("trace input trust", shell["desc"])
+
+    def test_subprocess_aliases_supported_calls_and_expanded_options(self):
+        self.require_scan_api()
+        self.write("aliases.py", '''\
+from subprocess import run as launch, check_call
+from subprocess import check_output
+launch(["tool"], timeout=0)
+check_call(["tool"], timeout=1)
+check_output(["tool"], timeout=1)
+launch(["tool"], **options)
+launch(["tool"], shell=False, timeout=1)
+launch(["tool"], shell=dynamic, timeout=1)
+''')
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result), [])
+
+    def test_timeout_none_and_other_supported_calls_missing_timeout(self):
+        self.require_scan_api()
+        self.write("timeouts.py", '''\
+from subprocess import call, check_call
+import subprocess as process
+call("tool", timeout=None)
+check_call("tool")
+process.Popen("tool")
+process.check_output("tool", timeout=2)
+''')
+        result = audit_scan.scan(self.root)
+        missing = [item for item in result.findings if item["id"] == "SEC-TIMEOUT"]
+        self.assertEqual(len(missing), 3, missing)
+
+    def test_pickle_import_aliases_and_builtin_eval_aliases(self):
+        self.require_scan_api()
+        self.write("aliases.py", '''\
+import pickle as serializer
+from pickle import load as deserialize
+from builtins import eval as calculate
+serializer.load(stream)
+deserialize(payload)
+calculate(expression)
+''')
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result).count("SEC-PICKLE"), 2)
+        self.assertIn("SEC-EVAL", self.ids(result))
+        pickle_finding = next(item for item in result.findings if item["id"] == "SEC-PICKLE")
+        self.assertIn("trusted input", pickle_finding["desc"])
+
+    def test_javascript_eval_ignores_comments_and_string_literals(self):
+        self.require_scan_api()
+        self.write("script.js", '''\
+// eval(input)
+/* eval(input) */
+const example = "eval(input)";
+const template = `eval(input)`;
+eval(input);
+''')
+        result = audit_scan.scan(self.root)
+        evals = [item for item in result.findings if item["id"] == "SEC-EVAL"]
+        self.assertEqual(len(evals), 1)
+        self.assertEqual(evals[0]["location"], "script.js:5")
+
+    def test_host_yaml_json_python_port_and_comments(self):
+        self.require_scan_api()
+        for relative, content in {
+            "config.yaml": 'host: 0.0.0.0\nother: value\n',
+            "quoted.yaml": 'host: "0.0.0.0"\n',
+            "config.json": '{"host": "0.0.0.0:8000"}\n',
+            "config.py": 'host = "0.0.0.0:8000"\n',
+            "config.js": 'const host = "0.0.0.0:8080";\n',
+            ".env.example": 'host="0.0.0.0"\n',
+        }.items():
+            self.write(relative, content)
+        self.write("comments.py", '# host = "0.0.0.0"\ntext = "host = \'0.0.0.0\'"\nhost = "127.0.0.1"\n')
+        self.write("comments.yaml", '# host: "0.0.0.0"\nhost: "127.0.0.1"\n')
+        self.write("comments.js", '// host = "0.0.0.0"\n/* host = "0.0.0.0" */\ntext = "host = \'0.0.0.0\'"\n')
+        result = audit_scan.scan(self.root)
+        bindings = [item for item in result.findings if item["id"] == "SEC-BIND"]
+        self.assertEqual(len(bindings), 6, bindings)
+        self.assertEqual(
+            {item["location"].split(":", 1)[0] for item in bindings},
+            {"config.yaml", "quoted.yaml", "config.json", "config.py", "config.js", ".env.example"},
+        )
+        self.assertNotIn("without explicit auth", bindings[0]["desc"])
+
+    def test_actions_require_full_hex_commit_not_just_known_branch_names(self):
+        self.require_scan_api()
+        lower_sha = "0123456789abcdef0123456789abcdef01234567"
+        upper_sha = lower_sha.upper()
+        self.write("actions.yml", f'''\
+# uses: actions/checkout@v4
+uses: example/action@release
+uses: example/action@develop
+uses: example/action@v4
+uses: actions/checkout@{lower_sha}
+uses: actions/another@{upper_sha}
+uses: ./.github/actions/local
+uses: docker://image@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+''')
+        result = audit_scan.scan(self.root)
+        pins = [item for item in result.findings if item["id"] == "OPS-ACTION-PIN"]
+        self.assertEqual([item["location"] for item in pins], ["actions.yml:2", "actions.yml:3", "actions.yml:4"])
+
+
+class DockerTests(ScannerTestCase):
+    def test_explicit_root_and_uid_zero_final_stage(self):
+        for value in ("root", "0", "0:0", "root:root"):
+            with self.subTest(value=value):
+                self.write("Dockerfile", f"FROM python:3\nUSER {value}\n")
+                result = audit_scan.scan(self.root)
+                self.assertEqual(self.ids(result), ["OPS-DOCKER-ROOT"])
+
+    def test_builder_nonroot_does_not_make_missing_final_user_safe(self):
+        self.write("Dockerfile", "FROM python:3 AS builder\nUSER app\nFROM python:3\n")
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result), ["OPS-DOCKER-ROOT"])
+        self.assertIn("final stage", result.findings[0]["desc"])
+
+    def test_final_nonroot_overrides_builder_root(self):
+        self.write("Dockerfile", "FROM python:3 AS builder\nUSER root\nFROM python:3\nUSER app\n")
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result), [])
+
+    def test_case_tabs_comments_and_line_continuations(self):
+        self.write("Dockerfile", "FROM python:3\n# USER root\nfrom python:3\nuser\tapp\nUSER \\\n other\n")
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result), [])
+
+    def test_known_stage_alias_preserves_user(self):
+        self.write("Dockerfile", '''\
+FROM python:3 AS safe
+USER 1000:1000
+FROM safe
+''')
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result), [])
+        self.write("Dockerfile", '''\
+FROM python:3 AS unsafe
+USER root
+FROM unsafe
+''')
+        result = audit_scan.scan(self.root)
+        self.assertEqual(self.ids(result), ["OPS-DOCKER-ROOT"])
+
+    def test_variable_user_is_unknown_not_pass_or_proven_root(self):
+        for value in ("${APP_USER}", "$APP_USER"):
+            with self.subTest(value=value):
+                self.write("Dockerfile", f"FROM python:3\nUSER {value}\n")
+                result = audit_scan.scan(self.root)
+                self.assertEqual(self.ids(result), ["OPS-DOCKER-USER-UNKNOWN"])
+                self.assertIn("unresolved", result.findings[0]["desc"])
+
+
 if __name__ == "__main__":
     unittest.main()
