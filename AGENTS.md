@@ -10,7 +10,7 @@
 
 ## Testing proportional to change
 
-For an implementation, add or update tests that exercise the changed behavior and run all relevant authorized checks. Every executed relevant test must pass before the implementation is called verified. Do not demand unrelated frontend E2E tests for a backend-only script, unrelated backend tests for a content-only change, or test execution during a read-only audit. For a read-only task, state explicitly that tests and processes were not run when prohibited or unnecessary.
+For an implementation, add or update tests that exercise the changed behavior and run all relevant authorized checks. Every executed relevant test must pass before the implementation is called verified. For meaningful external interfaces apply **Verified Beyond Mocks**: mocks verify only their dependency model, so calibrate them against the installed dependency/documentation and obtain the minimum suitable real contract or integration evidence when authorized. Distinguish `source/static only`, `mock/unit verified`, `real dependency contract verified`, `integration smoke verified`, `live verified` and `not verified / not run` for material claims; green unit counts do not promote unchecked external behavior to PASS. Do not demand unrelated frontend E2E tests for a backend-only script, unrelated backend tests for a content-only change, paid/irreversible live operations, or test execution during a read-only audit. For unavailable external behavior or a read-only task, state explicitly what was not verified/run when prohibited or unnecessary.
 
 No numerical health score is required. Any score must have an explicit rubric, scope, and evidence; do not invent coverage or compliance percentages.
 

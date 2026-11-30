@@ -105,4 +105,4 @@ python -B tests\framework_support.py
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-opencode.Tests.ps1
 ```
 
-U každé změny ověř dotčené chování a všechny relevantní vrstvy; nepožaduj automaticky frontend E2E pro backend skript nebo spuštění procesů během read-only auditu. Před vydáním aktualizuj `framework.json` deterministickým generátorem a nezávadný diff zkontroluj `git diff --check`. Hash cizí globální konfigurace není součástí veřejného manifestu.
+U každé změny ověř dotčené chování a všechny relevantní vrstvy; nepožaduj automaticky frontend E2E pro backend skript nebo spuštění procesů během read-only auditu. U významných externích rozhraní uplatni **Verified Beyond Mocks** z referenční oblasti 03: mock ověřuje svůj model, minimální vhodný real dependency/integration důkaz má vlastní stav a nedostupný externí rozsah zůstává `not verified / not run`, nikoli implicitní PASS. Před vydáním aktualizuj `framework.json` deterministickým generátorem a nezávadný diff zkontroluj `git diff --check`. Hash cizí globální konfigurace není součástí veřejného manifestu.

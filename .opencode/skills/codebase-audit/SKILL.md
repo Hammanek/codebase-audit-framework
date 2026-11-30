@@ -33,6 +33,21 @@ Každý nález nebo kladný závěr označ podle původu:
 
 Bez měření použij `not measured`; bez reprezentativních dat nepiš vymyšlené latency, coverage, P95/P99, health score, zrychlení, uživatelskou frustraci nebo kompletní shodu. Odhad času, dopadu i regresního rizika označ za **estimate** a doplň požadovanou verification. Statický skener produkuje kandidáty, nikoli certifikaci.
 
+## Ověřovací vrstvy — Verified Beyond Mocks
+
+Původ důkazu není totéž jako ověřovací vrstva. U každého významného tvrzení o externí závislosti, wrapperu nebo integrační cestě uveď nejvýše skutečně vykonanou vrstvu a její **scope**:
+
+- `source/static only` — zdroj/dokumentace dohledány, živé chování nebylo ověřeno;
+- `mock/unit verified` — double prošel svůj model, shoda modelu se skutečnou závislostí není tím doložena;
+- `real dependency contract verified` — reálná instalovaná implementace/runtime objekt prošel minimální kontrakt v kontrolovaném rozsahu;
+- `integration smoke verified` — prošla skutečná transportní/integrační cesta setup → použití → typická událost → cleanup;
+- `live verified` — bezpečná, uživatelem povolená kontrola existující externí služby v přesně uvedeném rozsahu;
+- `not verified / not run` — dostupnost či oprávnění chybí; tento stav není pass ani fail.
+
+Více vrstev lze uvést vedle sebe, pokud pokrývají odlišné části tvrzení. Počet zelených testů nikdy nesmí nahradit nezkontrolovanou hranici. Jednotlivé typy i detaily minimálního reálného důkazu, kalibrace doubles, cancellation/close/cleanup a povolení jsou v [03_testovani.md](./references/03_testovani.md). V read-only auditu bez spuštění použij příslušný static stav a `tests/processes not run`, nikoli domnělý real/integration/live stav.
+
+Závěr **ZERO FINDINGS** vždy uveď s rozsahem, například `zero actionable static/mock findings; external live behavior not verified`. U smíšeného výsledku nepřeváděj lokální nebo mock úspěch na globální funkčnost projektu.
+
 ## Výběr referencí
 
 | Oblast | Šablona | Použij pro |

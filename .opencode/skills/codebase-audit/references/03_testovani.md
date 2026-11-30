@@ -19,6 +19,40 @@ Používej důkazy `observed`, `measured`, `calculated`, `inferred`, `settings/p
 5. **Test kvalita:** snapshot/overmock implementační detailu, tiché catch/teardown, shared-state závislosti, stochastika/flaky evidence, viewport/horizontální/diacritic/extreme data. Jedna absentní unit kontrola v kritickém error path může být významnější než navržení dalších desítek happy paths.
 6. **Migrace a fixture:** downgrade/**down migration** testuj **only where supported** migračním frameworkem na povoleném disposable zástupci původních verzí. U podporované migrace ověř data výsledku a kompatibilitu; noop rollback nemá být označen úspěchem. Testuj getter statusů a reálné parametry očekávané external volání, ne pouze existence mocků.
 
+## Verified Beyond Mocks
+
+Mock/stub dokazuje chování aplikace vůči modelu závislosti vytvořenému autorem double. Nedokazuje, že model odpovídá skutečné závislosti; stejný chybný předpoklad mohou sdílet produkční kód i mock. Princip platí nezávisle na jazyce, SDK, frameworku, databázi, transportu nebo browseru.
+
+### 1. Identifikuj skutečnou hranici a její kontrakt
+
+Při každé významnější změně externího rozhraní zmapuj externí SDK/knihovnu, synchronous či asynchronous volání, network/file/database transport, browser/DOM/API runtime i vlastní wrapper, adapter, cache, queue, retry, lifecycle a shutdown. Významnost odvoď od uživatelského rizika a změněného chování, ne od existence libovolné knihovny.
+
+Zjisti kontrakt z **installed implementation** konkrétní verze, **authoritative documentation** téže verze nebo kontrolovaného runtime průchodu. Neodvoď jej z tvaru mocku ani z produkční implementace, kterou právě ověřuješ. Porovnej reálnou závislost, produkční kód i doubles v těchto bodech, pokud jsou relevantní:
+
+- vstupy, výstupy, typy, synchronous versus asynchronous chování a **concurrency** (konkurence);
+- výjimky/chybové stavy a **data variants**, které může produkce skutečně vracet;
+- **cancellation**, **timeout**, **close**, **retry**, lifecycle a pořadí událostí;
+- **shared state**, transakce, ownership a uklizení všech prostředků včetně chybových cest.
+
+### 2. Vyžaduj minimální reálný důkaz u významných wrapperů
+
+U každého významného wrapperu požaduj **minimal executable real dependency contract** test proti reálné implementaci dostupné v běžném prostředí, ne jen source review nebo shodu s mockem. V read-only auditu navrhni konkrétní test, cíl, bezpečnostní hranice a očekávaný důkaz; nespouštěj jej bez oprávnění. Ve schválené implementaci spusť nejlevnější věrohodnou kontrolu včetně potřebného setup → použití → jedna typická událost → **cleanup**.
+
+Vrstvy se nesmí zaměňovat:
+
+- **A. Static review:** pozorované kódové vzory, kontrakt v dokumentaci a limity analýzy; ne živé chování.
+- **B. In-memory/dependency contract test:** skutečné datové typy a runtime mechanismy daného prostředí; nemusí používat externí službu nebo skutečný transport.
+- **C. Real integration smoke:** skutečná transportní/integrační cesta v minimálním rozsahu setup → použití → typická událost → cleanup.
+- **D. Live external verification:** pouze bezpečná, dostupná a uživatelem povolená kontrola existující externí služby. Nikdy neprováděj irreversible nebo **paid** operace pro zvýšení pokrytí.
+
+Preferuj nejlevnější důkaz, který stále testuje skutečnou hranici: instalovanou verzi a runtime objekt, lokální server přes skutečný HTTP transport, dočasnou složku se skutečnými filesystem/atomic operacemi, izolovanou databázi/kontejner nebo skutečný browser. Opt-in live smoke pouze po samostatném schválení, s read-only či bezpečným rozsahem a kontrolovaným cleanup.
+
+### 3. Kalibrace doubles a regrese
+
+Rychlé unit testy ponech. Mock/stub odvoď od dohledaného chování reálné závislosti a při změně kontraktu zkontroluj, zda doubles nezachovávají starý nebo neexistující model. Regression test musí reprodukovat skutečný mechanismus selhání; nesmí pouze potvrdit chtěný výsledek jednodušším mockem. Pokud kontrakt nelze věrohodně simulovat, označ jej `NOT VERIFIED` místo iluze jistoty.
+
+Pokud služba nebo **credentials** nejsou dostupné, ověř maximální bezpečný rozsah lokálně a zbytek označ `not verified / not run`. Nepřepisuj test tak, aby úspěch vypadal jednodušeji než realita; neinicializuj službu z neznámé konfigurace a nikdy neloguj credential hodnoty. Samotná existence mock/unit PASS neurčuje vyšší úroveň důkazu.
+
 ## Fail-closed izolace cíle
 
 Před spuštěním jakéhokoli test runneru vyžaduj:

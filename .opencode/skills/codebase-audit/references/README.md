@@ -8,7 +8,7 @@ READ-ONLY reference návazné na hlavní `SKILL.md`. Nejprve identifikuj projekt
 | :--- | :--- | :--- |
 | [01_bezpecnost.md](01_bezpecnost.md) | Bezpečnost | OWASP, auth a sessions, RBAC/IDOR, data flow/injection/XSS/CSRF, storage, supply chain |
 | [02_databaze.md](02_databaze.md) | Databáze a data | Constraints, transakce, migrace dle nástroje, obnovení, NoSQL/cache/fronty |
-| [03_testovani.md](03_testovani.md) | Testování | Relevantní pyramidové mezery, fail-closed disposable test cíl a teardown, komponenty/E2E jen když existují |
+| [03_testovani.md](03_testovani.md) | Testování | Relevantní pyramidové mezery, Verified Beyond Mocks pro skutečné dependency/runtime hranice, fail-closed disposable test cíl a teardown, komponenty/E2E jen když existují |
 | [04_vykon.md](04_vykon.md) | Výkon | Celý operation pipeline, call/byte/memory evidence, DB/backend/frontend/network |
 | [05_kvalita_kodu.md](05_kvalita_kodu.md) | Kvalita kódu | Architektura, izolované kritické chyby i vzory, duplikace, mrtvý kód, complexity jako signal |
 | [06_ux_ui.md](06_ux_ui.md) | UX a UI | Navigace, formuláře/validace vhodná ke kontextu, feedback, IME/async/optimistic recovery |
@@ -40,5 +40,6 @@ Volitelná reference není dvanáctou povinnou součástí každého auditního 
 - `EXPLAIN ANALYZE`, migrace, truncate či PRAGMA setter považovat za read-only inspekci.
 - Měřená čísla/user dopady/health score vymýšlet z pouhé existence kódu nebo patternu.
 - Každý scanner hit převést na prokázaný exploit, absenci nastavení mimo repozitář na existentní kód, a menší line count na kvalitu.
+- Zelene mock/unit testy vydávat za důkaz shody se skutečnou externí závislostí; reálná local contract/integration evidence a neověřený live scope mají oddělené stavy.
 - Při optimalizaci delete/cleanup odstranit fresh identity/reparse boundary, pending drain, exact per-path account nebo safeness pro zkrácení času.
 - Prezentovat zkopírované pokyny jako globální instrukci přepsáním cizího OpenCode configu; instalace má spravované umístění a bezpečnostní transakci.

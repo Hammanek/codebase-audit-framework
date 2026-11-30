@@ -112,6 +112,50 @@ class DocumentationContractTests(unittest.TestCase):
         self.assertNotIn("kompletně eliminuje", testing)
         self.assertNotIn("Každý test po sobě uklidí", testing)
 
+    def test_external_dependency_claims_require_verification_beyond_mocks(self):
+        testing = self.text("03_testovani.md")
+        self.expect(
+            testing,
+            "Verified Beyond Mocks",
+            "A. Static review",
+            "B. In-memory/dependency contract test",
+            "C. Real integration smoke",
+            "D. Live external verification",
+            "installed implementation",
+            "authoritative documentation",
+            "synchronous",
+            "asynchronous",
+            "cancellation",
+            "timeout",
+            "close",
+            "retry",
+            "concurrency",
+            "shared state",
+            "data variants",
+            "real dependency contract",
+            "minimal executable",
+            "setup",
+            "cleanup",
+            "NOT VERIFIED",
+            "irreversible",
+            "paid",
+            "credentials",
+            "not verified / not run",
+        )
+        skill = (ROOT / ".opencode" / "skills" / "codebase-audit" / "SKILL.md").read_text(encoding="utf-8")
+        self.expect(
+            skill,
+            "source/static only",
+            "mock/unit verified",
+            "real dependency contract verified",
+            "integration smoke verified",
+            "live verified",
+            "not verified / not run",
+            "ZERO FINDINGS",
+            "scope",
+        )
+        self.expect(testing, "explicitly approved disposable", "before test discovery", "READ-ONLY")
+
     def test_accessibility_normative_controls_are_not_wcag_guarantees(self):
         text = self.text("07_pristupnost.md")
         self.expect(
