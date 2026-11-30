@@ -97,6 +97,21 @@ class ManifestSupportTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("AGENTS.md", result.stdout + result.stderr)
 
+    def test_verifier_rejects_unexpected_metadata_and_path_escape(self):
+        self.assertEqual(self.run_tool(WRITER, self.root).returncode, 0)
+        manifest_path = self.root / "framework.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["repository_metadata"]["new-unmanaged-rule.md"] = "0" * 64
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        result = self.run_tool(VERIFIER, self.root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("metadata", (result.stdout + result.stderr).lower())
+        manifest["files"]["../outside.py"] = "0" * 64
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        result = self.run_tool(VERIFIER, self.root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("outside.py", result.stdout + result.stderr)
+
     def test_verifier_fails_closed_for_missing_or_invalid_manifest(self):
         # No source proof means no ability to certify managed ownership.
         result = self.run_tool(VERIFIER, self.root)

@@ -51,6 +51,18 @@ class RepositoryContractTests(unittest.TestCase):
         for digest in metadata.values():
             self.assertRegex(digest, re.compile(r"^[0-9a-f]{64}$"))
 
+    def test_project_configuration_and_revision_are_valid(self):
+        config_path = ROOT / "opencode.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        self.assertEqual(config["$schema"], "https://opencode.ai/config.json")
+        self.assertEqual(config["instructions"], [
+            "rules/00_global_rules.md", "rules/01_core_protocol.md", "rules/02_universal_rules.md"
+        ])
+        for instruction in config["instructions"]:
+            self.assertTrue((ROOT / instruction).is_file(), instruction)
+        self.assertIn("Framework revision: 2.0.0", SKILL.read_text(encoding="utf-8"))
+        self.assertIn("Framework revision: 2.0.0", (ROOT / "README.md").read_text(encoding="utf-8"))
+
     def assertRelativePathSafe(self, relative_path):
         parts = Path(relative_path).parts
         self.assertFalse(Path(relative_path).is_absolute())

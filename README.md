@@ -47,6 +47,9 @@ python -B .opencode\skills\codebase-audit\scripts\audit_scan.py C:\cesta\k\proje
 - Externí GitHub Actions porovnává s plným 40místným commit SHA; komentáře a lokální akce ignoruje.
 - Hlásí pouze kandidáty k manuálnímu ověření toku dat a kontextu. `shell=True` nebo `0.0.0.0` samo o sobě neprokazuje injekci či chybějící autentizaci.
 - Nečte skutečné `.env`; příklady `.env.example` jsou povoleny. Vývojové/build adresáře přeskakuje. Parsovací a čtecí chyby nikdy nepotlačuje jako čistý projekt.
+- Podporované textové extenze jsou `.py`, `.js`, `.ts`, `.jsx`, `.tsx`, `.yml`, `.yaml`, `.json`, `Dockerfile` a `.env.example`. `.php` se nečte, protože pro něj scanner nemá podporovaná pravidla.
+- Python AST aliasy jsou rychlý statický kandidát, ne kompletní scope resolution/data-flow analýza; lokální shadowing může změnit výsledek. JavaScript maskuje komentáře/stringy jen heuristicky, nikoli kompletním JS parserem. `Popen` vyžaduje kontrolu `wait()`/`communicate(timeout=...)`, nikoli falešný `Popen(timeout=...)` konstruktor.
+- Docker kontroluje známý stage alias a deklarovaný `USER`, neefektivního uživatele staženého obrazu ani jeho user mapu. Lokální akce se liší od externího `uses`; Docker digest se neshoduje s 40hex action commit kontrolou.
 
 Návratový kód `0` znamená **kompletní scan**, i pokud obsahuje kandidáty. Kód `2` znamená neplatný kořen či `INCOMPLETE` po chybě čtení/parsování. Výstup uvádí počet objevených a skenovaných souborů a chyb. Nula kandidátů mezi úspěšně skenovanými soubory není důkaz bezpečnosti.
 
@@ -54,7 +57,7 @@ Rozhraní `scan_project(root_path)` zůstává kompatibilní se seznamem nález�
 
 ## Vývoj a ověření
 
-Python 3 a PowerShell bez balíčkových závislostí. Testy běží na dočasných souborech a sandboxovaném `ConfigRoot`, nikdy nejprve proti skutečné globální konfiguraci.
+Python 3.10+ a PowerShell bez balíčkových závislostí. Testy běží na dočasných souborech a sandboxovaném `ConfigRoot`, nikdy nejprve proti skutečné globální konfiguraci.
 
 ```powershell
 python -B -m unittest discover -s tests -p "test_*.py" -v
