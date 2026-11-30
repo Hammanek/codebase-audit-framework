@@ -1,8 +1,8 @@
 # Codebase Audit Framework
 
-Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí, konzistentní pravidla důkazů a lehký heuristický skener v Pythonu bez externích závislostí.
+Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí, konzistentní pravidla důkazů, metodika **Verified Beyond Mocks** a lehký heuristický skener v Pythonu bez externích závislostí.
 
-**Framework revision: 2.0.0.** Audit je vždy nejdřív read-only. Report odděluje skutečné nálezy, statické kandidáty, měření a neověřitelné stavy; automatická oprava začíná až po schválení. Skener ani checklist nejsou bezpečnostní, právní ani WCAG certifikací.
+**Framework revision: 2.0.0.** Audit je vždy nejdřív read-only. Report odděluje skutečné nálezy, statické kandidáty, mock/unit ověření, reálné dependency/integration důkazy a neověřitelné stavy; automatická oprava začíná až po schválení. Skener ani zelené mock testy nejsou důkazem bezpečnosti či shody s externí závislostí.
 
 ## Obsah
 
@@ -11,6 +11,7 @@ Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí, ko
 ├── opencode.json                     # Pouze projektové instruction cesty
 ├── framework.json                    # Revize a SHA-256 vlastněných zdrojů
 ├── rules/                            # Proporcionální testování a protokol
+├── scripts/                          # Preview/Apply wrapper a transakční engine
 ├── .opencode/skills/codebase-audit/
 │   ├── SKILL.md                      # Nativně objevilný skill
 │   ├── scripts/audit_scan.py         # Kandidáti, ne důkaz bezpečnosti
@@ -19,6 +20,25 @@ Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí, ko
 ```
 
 Přehled oblastí a jejich výběr je v [references/README.md](.opencode/skills/codebase-audit/references/README.md). Nativní instalace do existujícího checkoutu používá `.opencode/skills/codebase-audit/SKILL.md`; žádný globální soubor se při checkoutu nepřepisuje.
+
+## Read-only audit a důkazy
+
+1. Identifikuj rozsah, skutečné uživatelské toky a relevantní oblasti; nepoužitelné označ `N/A`.
+2. Nález podepři `soubor:řádek` a reálným scénářem dopadu. U chybějících externích důkazů uveď `NOT VERIFIABLE FROM REPOSITORY`, nikoli domnělou shodu.
+3. Předej report a prioritizované dávky. Opravy, migrace, benchmarky, externí služby a destruktivní operace vyžadují samostatné schválení.
+
+U významných externích knihoven, transportů, databází, souborových systémů, browserů i concurrency wrapperů platí [Verified Beyond Mocks](.opencode/skills/codebase-audit/references/03_testovani.md#verified-beyond-mocks). Mock ověřuje model svého autora; minimální vhodný kontraktový test ověřuje skutečnou implementaci.
+
+| Stav | Co skutečně dokazuje |
+| :--- | :--- |
+| `source/static only` | Dohledaný kód/dokumentace, ne živé chování |
+| `mock/unit verified` | Chování vůči modelu test double, ne jeho shoda s reálnou závislostí |
+| `real dependency contract verified` | Minimální kontrakt proti instalované implementaci/runtime objektu |
+| `integration smoke verified` | Skutečná integrační/transportní cesta setup → událost → cleanup |
+| `live verified` | Bezpečný a povolený rozsah kontroly existující externí služby |
+| `not verified / not run` | Neověřeno z důvodu oprávnění, dostupnosti nebo rozhodnutí nespouštět |
+
+Rychlé unit testy zůstávají zachované a doubles se kalibrují podle skutečného kontraktu. Externí live ověření není povinné: vždy se volí nejlevnější věrohodný důkaz, nikdy placená či nevratná operace. Neověřený rozsah se v reportu nesmí proměnit v implicitní PASS ani obecné „ZERO FINDINGS“.
 
 ## Použití v OpenCode
 
@@ -105,4 +125,14 @@ python -B tests\framework_support.py
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-opencode.Tests.ps1
 ```
 
-U každé změny ověř dotčené chování a všechny relevantní vrstvy; nepožaduj automaticky frontend E2E pro backend skript nebo spuštění procesů během read-only auditu. U významných externích rozhraní uplatni **Verified Beyond Mocks** z referenční oblasti 03: mock ověřuje svůj model, minimální vhodný real dependency/integration důkaz má vlastní stav a nedostupný externí rozsah zůstává `not verified / not run`, nikoli implicitní PASS. Před vydáním aktualizuj `framework.json` deterministickým generátorem a nezávadný diff zkontroluj `git diff --check`. Hash cizí globální konfigurace není součástí veřejného manifestu.
+U každé změny ověř dotčené chování a všechny relevantní vrstvy; nepožaduj automaticky frontend E2E pro backend skript nebo spuštění procesů během read-only auditu. Před vydáním aktualizuj `framework.json` deterministickým generátorem `tests/write_framework_manifest.py` a diff zkontroluj `git diff --check`. Manifest obsahuje SHA-256 všech 15 souborů skill payloadu a vybraných repository metadata. Hash cizí globální konfigurace není součástí veřejného manifestu.
+
+### Ověřený stav této revize
+
+- **47/47 Python testů** a **26/26 PowerShell installer skupin**, 0 skipped.
+- Deterministický manifest odpovídá 15 souborům skill payloadu a 6 metadata souborům.
+- Self-scan: 13 objevených a skenovaných souborů, 0 kandidátů, 0 errors; to není certifikace bezpečnosti.
+- Behaviorální evaluace externích hranic pokryla SDK objekt a výjimku, skutečný loopback HTTP transport a cleanup, reálný deferred filesystem replace a drain a opakování baseline.
+- Nativní neutral-session discovery globálního skillu ověřila base directory, revizi, čitelnost všech referencí i tří spravovaných pravidlových dokumentů.
+
+Nezávislé reviews posoudily zdroj a evidenci, samy runtime gate neopakovaly. Produkční databáze i externí služby, reálný browser/plná WCAG shoda, jiné OS/filesystems a crash/power-loss chování jsou `not verified / not run`. Volitelná reference [12_nativni_windows_vykon.md](.opencode/skills/codebase-audit/references/12_nativni_windows_vykon.md) je určená jen pro relevantní filesystem/cleanup audit; neobsahuje povolení k reálnémut čištění nebo optimalizaci konkrétní aplikace.
