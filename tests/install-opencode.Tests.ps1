@@ -808,6 +808,47 @@ Invoke-Test 'Unexpected empty skill directories block Apply and uninstall' {
     }
 }
 
+Invoke-Test 'Rollback of a newly created file cannot delete a later write' {
+    $s = New-TestSandbox
+    try {
+        Write-UnrelatedConfig $s ([Text.Encoding]::UTF8.GetBytes('Rollback delete race baseline'))
+        $result = Invoke-Installer $s @(
+            '-ConfigRoot', $s.ConfigRoot, '-Apply', '-TestRoot', $s.TestRoot,
+            '-TestFailureAfterWrites', '2', '-TestFailurePhase', 'FileCommit',
+            '-TestModifyRollbackCreateDuringDelete'
+        )
+        Assert-True ($result.ExitCode -ne 0) 'Rollback delete race unexpectedly committed'
+        $match = [regex]::Match($result.Output, 'rollback-created-delete target=([^\s]+)')
+        Assert-True $match.Success "Rollback delete race hook was not reached: $($result.Output)"
+        $remaining = @(Get-ChildItem -LiteralPath (Join-Path $s.ConfigRoot 'skills/codebase-audit') -Recurse -File -Filter $match.Groups[1].Value -ErrorAction SilentlyContinue)
+        Assert-True ($remaining.Count -eq 1) 'Rollback deleted the concurrently modified newly-created file'
+        if ($result.Output.Contains('blocked rollback-created-file writer')) {
+            Assert-True ($result.Output.Contains('rollback conflicts')) 'Blocked writer did not leave fail-closed rollback evidence'
+        }
+        else {
+            Assert-True ($result.Output.Contains('rollback-created file changed after verification')) 'Allowed late-write diagnostic is missing'
+            Assert-True ([IO.File]::ReadAllText($remaining[0].FullName).EndsWith("LATER-WRITE-DURING-ROLLBACK-DELETE`n")) 'Later rollback-delete content was lost'
+        }
+    }
+    finally { Remove-TestSandbox $s.TestRoot }
+}
+
+Invoke-Test 'An unexpected empty directory created after planning survives pruning' {
+    $s = New-TestSandbox
+    try {
+        Write-UnrelatedConfig $s ([Text.Encoding]::UTF8.GetBytes('Late empty directory baseline'))
+        $late = Join-Path $s.ConfigRoot 'skills/codebase-audit/references/late-empty'
+        $result = Invoke-Installer $s @(
+            '-ConfigRoot', $s.ConfigRoot, '-Apply', '-TestRoot', $s.TestRoot,
+            '-TestCreateUnexpectedDirectoryAfterPlan'
+        )
+        Assert-True ($result.ExitCode -ne 0) 'Pruning silently removed a late unexpected directory'
+        Assert-True ($result.Output.Contains('unexpected empty directory created')) "Directory race hook was not reached: $($result.Output)"
+        Assert-True (Test-Path -LiteralPath $late -PathType Container) 'Late unexpected directory was removed'
+    }
+    finally { Remove-TestSandbox $s.TestRoot }
+}
+
 Invoke-Test 'Backslash traversal in installed ownership cannot escape ConfigRoot' {
     foreach ($operation in @('Apply', 'Uninstall')) {
         $s = New-TestSandbox
@@ -819,7 +860,7 @@ Invoke-Test 'Backslash traversal in installed ownership cannot escape ConfigRoot
             Remove-Item -LiteralPath $skillRoot -Recurse -Force
             $state = Read-State $s
             $state.installed_manifest = [pscustomobject]@{
-                'x\..\..\..\outside-sentinel.bin' = ('0' * 64)
+                'x\..\..\..\..\outside-sentinel.bin' = ('0' * 64)
             }
             [IO.File]::WriteAllText(
                 (Join-Path $s.ConfigRoot '.codebase-audit-framework/state.json'),

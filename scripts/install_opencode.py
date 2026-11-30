@@ -401,6 +401,7 @@ class Plan:
     skill_root_existed: bool = False
     state_before: bytes | None = None
     baseline_before: tuple = (None, None)
+    skill_directories: set = field(default_factory=set)
 
     @property
     def noop(self):
@@ -434,6 +435,7 @@ def complete_install_plan(source_root, config_root, manifest, state):
             raise RuntimeError(f"Modified or modified-stale file in managed skill: {name}")
 
     plan = Plan(config_root, source_root, manifest, state)
+    plan.skill_directories = allowed_directories
     plan.baseline_existing = installed["agents_existing_before"] if installed else False
     for name, info in old.items():
         if name not in new_by_relative:
@@ -525,6 +527,7 @@ def uninstall_plan(config_root, manifest, state):
         raise RuntimeError("Managed AGENTS changed; refusing partial uninstall")
 
     plan = Plan(config_root, config_root, manifest, state, uninstall=True)
+    plan.skill_directories = expected_directories(old)
     plan.agents_path = config_root / "AGENTS.md"
     plan.agents_before = snapshot["raw"]
     plan.agents_after = prefix + suffix if state["agents_existing_before"] else None
@@ -585,6 +588,7 @@ class Transaction:
         self.entries = []
         self.current_journal = None
         self.rollback_hook_used = False
+        self.rollback_delete_hook_used = False
 
     def stage(self, data):
         self.stage_counter += 1
@@ -696,7 +700,11 @@ class Transaction:
         except BaseException:
             kernel32.CloseHandle(raw_handle)
             raise
-        return os.fdopen(descriptor, "rb")
+        try:
+            return os.fdopen(descriptor, "rb")
+        except BaseException:
+            os.close(descriptor)
+            raise
 
     def _verify_open_target(self, handle, target, expected):
         target = contained(self.config_root, target)
@@ -727,15 +735,26 @@ class Transaction:
             self._verify_open_target(handle, target, expected)
             yield handle
         finally:
+            primary_failure = sys.exc_info()[0] is not None
+            cleanup_error = None
             if locked:
-                handle.seek(0)
-                if platform_lock == "msvcrt":
-                    import msvcrt
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, lock_length)
-                else:
-                    import fcntl
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-            handle.close()
+                try:
+                    handle.seek(0)
+                    if platform_lock == "msvcrt":
+                        import msvcrt
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, lock_length)
+                    else:
+                        import fcntl
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                except Exception as error:
+                    cleanup_error = error
+            try:
+                handle.close()
+            except Exception as error:
+                if cleanup_error is None:
+                    cleanup_error = error
+            if cleanup_error is not None and not primary_failure:
+                raise cleanup_error
 
     def _test_locked_agents_write(self, target):
         if not self.args.test_modify_agents_during_locked_read or target != self.plan.agents_path:
@@ -763,7 +782,7 @@ class Transaction:
             wintypes.DWORD, wintypes.LPVOID, wintypes.LPVOID,
         )
         replace_file.restype = wintypes.BOOL
-        if not replace_file(os.fspath(target), os.fspath(staged), None, 1, None, None):
+        if not replace_file(os.fspath(target), os.fspath(staged), None, 0, None, None):
             raise ctypes.WinError(ctypes.get_last_error())
 
     def _atomic_replace(self, target, expected, staged):
@@ -892,6 +911,10 @@ class Transaction:
             with agent_baseline_paths(self.config_root)[0].open("ab") as handle:
                 handle.write(b"\nLATE-BASELINE-CHANGE\n")
             print("TEST-HOOK: modified baseline between plan and commit")
+        if self.args.test_create_unexpected_directory_after_plan:
+            late = self.config_root / "skills" / "codebase-audit" / "references" / "late-empty"
+            late.mkdir(parents=True, exist_ok=True)
+            print("TEST-HOOK: unexpected empty directory created between plan and prune")
         for operation in self.plan.operations:
             if operation.source is not None:
                 source_rel = relative(self.plan.source_root, operation.source)
@@ -921,9 +944,9 @@ class Transaction:
                 (self.plan.baseline_prefix, self.plan.baseline_suffix),
             ):
                 self._write(path, previous, contents, "preserved-unmanaged-agents-baseline")
-            self._prune(self.config_root / "skills" / "codebase-audit")
+            self._prune(self.plan.skill_directories, self.config_root / "skills" / "codebase-audit")
         else:
-            self._prune(self.config_root / "skills" / "codebase-audit", remove_root=True)
+            self._prune(self.plan.skill_directories, self.config_root / "skills" / "codebase-audit", remove_root=True)
         self._journal("FILES_COMMITTED")
         self.inject("AfterFiles")
 
@@ -933,7 +956,7 @@ class Transaction:
         self.current_journal["last_transaction"] = self.transaction_id
         self._journal("COMMITTED")
 
-    def _prune(self, root, remove_root=False):
+    def _prune(self, allowed_directories, root, remove_root=False):
         root = Path(root)
         if not root.exists():
             return
@@ -941,6 +964,8 @@ class Transaction:
         for directory, _, _ in os.walk(root, topdown=False, followlinks=False):
             path = Path(directory)
             assert_no_reparse(path)
+            if path != root and path.relative_to(root).as_posix() not in allowed_directories:
+                raise RuntimeError(f"Unexpected directory appeared during transaction; preserving it: {path}")
             if path == root and not remove_root:
                 continue
             try:
@@ -948,6 +973,19 @@ class Transaction:
             except OSError as error:
                 if getattr(error, "winerror", None) not in {145, 1392} and getattr(error, "errno", None) not in {39, 66}:
                     raise
+
+    def _test_rollback_created_write(self, target):
+        if not self.args.test_modify_rollback_create_during_delete or self.rollback_delete_hook_used:
+            return
+        self.rollback_delete_hook_used = True
+        print(f"TEST-HOOK: rollback-created-delete target={target.name}")
+        try:
+            with target.open("ab") as later:
+                later.write(b"\nLATER-WRITE-DURING-ROLLBACK-DELETE\n")
+        except OSError as error:
+            print(f"TEST-HOOK: blocked rollback-created-file writer: {type(error).__name__}")
+            raise RuntimeError("Concurrent writer was blocked during rollback delete verification") from error
+        print("TEST-HOOK: rollback-created file changed after verification")
 
     def _restore(self, entry):
         target, before, after = entry["target"], entry["before"], entry["after"]
@@ -971,8 +1009,10 @@ class Transaction:
             raise RuntimeError(f"Rollback conflict, later content preserved: {target}")
         if before is None:
             if target.exists():
-                contained(self.config_root, target)
-                target.unlink()
+                with self._locked_target(target, after) as handle:
+                    self._test_rollback_created_write(target)
+                    self._verify_open_target(handle, target, after)
+                    target.unlink()
             return
         self._directories(target.parent)
         if target.exists():
@@ -1001,7 +1041,7 @@ class Transaction:
                 conflicts.append(f"{entry['target']}: {restore_error}")
         if not self.plan.skill_root_existed:
             try:
-                self._prune(self.config_root / "skills" / "codebase-audit", remove_root=True)
+                self._prune(self.plan.skill_directories, self.config_root / "skills" / "codebase-audit", remove_root=True)
             except (OSError, RuntimeError) as cleanup_error:
                 conflicts.append(str(cleanup_error))
         preserved_audit = {
@@ -1060,6 +1100,8 @@ def test_hooks_allowed(args, config_root):
         or args.test_modify_payload_during_delete
         or args.test_modify_state_after_plan
         or args.test_modify_baseline_after_plan
+        or args.test_modify_rollback_create_during_delete
+        or args.test_create_unexpected_directory_after_plan
         or args.test_fail_rollback or args.test_create_reparse_after_plan
     )
     if not requested:
@@ -1090,6 +1132,8 @@ def parse_arguments(argv):
     parser.add_argument("--test-modify-payload-during-delete", action="store_true")
     parser.add_argument("--test-modify-state-after-plan", action="store_true")
     parser.add_argument("--test-modify-baseline-after-plan", action="store_true")
+    parser.add_argument("--test-modify-rollback-create-during-delete", action="store_true")
+    parser.add_argument("--test-create-unexpected-directory-after-plan", action="store_true")
     parser.add_argument("--test-fail-rollback", action="store_true")
     parser.add_argument("--test-create-reparse-after-plan", action="store_true")
     parser.add_argument("--test-root", default="")

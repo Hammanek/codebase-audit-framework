@@ -13,6 +13,8 @@ param(
     [switch]$TestModifyPayloadDuringDelete,
     [switch]$TestModifyStateAfterPlan,
     [switch]$TestModifyBaselineAfterPlan,
+    [switch]$TestModifyRollbackCreateDuringDelete,
+    [switch]$TestCreateUnexpectedDirectoryAfterPlan,
     [switch]$TestFailRollback,
     [switch]$TestCreateReparseAfterPlan,
     [string]$TestRoot = ''
@@ -36,6 +38,8 @@ if ($TestContinueAfterLockedReadWrite) { $arguments += '--test-continue-after-lo
 if ($TestModifyPayloadDuringDelete) { $arguments += '--test-modify-payload-during-delete' }
 if ($TestModifyStateAfterPlan) { $arguments += '--test-modify-state-after-plan' }
 if ($TestModifyBaselineAfterPlan) { $arguments += '--test-modify-baseline-after-plan' }
+if ($TestModifyRollbackCreateDuringDelete) { $arguments += '--test-modify-rollback-create-during-delete' }
+if ($TestCreateUnexpectedDirectoryAfterPlan) { $arguments += '--test-create-unexpected-directory-after-plan' }
 if ($TestFailRollback) { $arguments += '--test-fail-rollback' }
 if ($TestCreateReparseAfterPlan) { $arguments += '--test-create-reparse-after-plan' }
 if ($TestRoot) { $arguments += @('--test-root', $TestRoot) }
