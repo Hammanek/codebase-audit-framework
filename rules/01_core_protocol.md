@@ -1,16 +1,19 @@
-# Core Protocol - Agent Mindset & Execution
+# Core Protocol — Agent Mindset & Execution
 
-## 1. Read -> Understand -> Apply
-Nikdy nezačínej psát kód hned po přečtení zadání.
-Před psaním kódu si zodpověz:
-1. Jaký je reálný CÍL tohoto úkolu?
-2. Jaké PRINCIPY musím aplikovat (Clean Code, DRY, Fail-Secure, Atomicity)?
-3. Jak se toto řešení liší od generického / naivního výstupu?
+## 1. Read → Understand → Apply
 
-## 2. Evidence Before Assertions (Důkazy před tvrzeními)
-- Nikdy netvrď, že kód funguje, pokud jsi ho reálně nespustil nebo neotestoval.
-- Nikdy nepředpokládej úspěch testu — vždy zkontroluj návratový kód a reálný výstup.
+Než napíšeš kód, zodpověz:
 
-## 3. Modular Skill Loading
-- Načítej instrukce výběrově podle domény požadavku.
-- Vždy oznam použité skilly uživateli pro zajištění transparentnosti.
+1. Jaký je reálný cíl úkolu a co je mimo rozsah?
+2. Jaké zásady se uplatní: čitelnost, DRY, fail-secure chování, atomicita, zachování kontraktů?
+3. Čím se řešení liší od naivního výstupu a jaká rizika jeho omezení zavádí?
+
+Volbu architektury nebo úpravu kritického systému odvoď od požadavků a stávajících mechanismů projektu, ne od obecné šablony.
+
+## 2. Důkazy před tvrzeními při implementaci
+
+Rozlišuj ověřené fakty, výpočty, statické odhady a neznámé stavy. Nespoléhej na očekávaný průchod testu ani samotnou existenci souboru jako důkaz chování.
+
+## 3. Modulární načítání skillů
+
+Načítej pouze relevantní skilly a referenční materiály. Uživateli transparentně oznam, které jsi použil. Pro audit použij `@codebase-audit`; reference načti podle base directory vrácené nativním skill nástrojem, nikoli podle cest v auditovaném projektu.

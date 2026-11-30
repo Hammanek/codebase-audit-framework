@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "revision": "2.0.0",
+  "source_skill": ".opencode/skills/codebase-audit",
+  "files": {
+    ".opencode/skills/codebase-audit/references/01_bezpecnost.md": "a9430addf989ee3b28d3eb5e6d672b96a838ed34194a4de331860ea7340f7434",
+    ".opencode/skills/codebase-audit/references/02_databaze.md": "1e5e26171266e0ba2b043d94d66b1485ffeb08753384ff5b56e0ee69f2203456",
+    ".opencode/skills/codebase-audit/references/03_testovani.md": "1bb02dbe24b0ce63a1268717e1fb6633491556f12fd6a6a303f3ba47541c829e",
+    ".opencode/skills/codebase-audit/references/04_vykon.md": "f94c97d12c2afcb75e76a699d9e5338aeb54f928ab7d44720397e0e9037ba2fa",
+    ".opencode/skills/codebase-audit/references/05_kvalita_kodu.md": "3a4e095fc34d55075fd048ce47a64a0890926abe00e64c1a7c62c7ae80a4d686",
+    ".opencode/skills/codebase-audit/references/06_ux_ui.md": "6f16148a486f996ee1d632bde226970d1277e3c3f4127526b8139e31c804ccff",
+    ".opencode/skills/codebase-audit/references/07_pristupnost.md": "1b368a4de77d4cb601131bdd79670c00afef9bab06679f86789b0d730ab9bd18",
+    ".opencode/skills/codebase-audit/references/08_dokumentace.md": "2fb4464beb88200973519d10d38a594d7180c1bcec5f4ea0f310960d19077763",
+    ".opencode/skills/codebase-audit/references/09_devops_cicd.md": "f57f45c51754376776a99849216aabff672b0d89ef31fff434c61b1b251fd4da",
+    ".opencode/skills/codebase-audit/references/10_compliance_privacy.md": "b4012a69cc717020f9cf00a5fd5a00e2593b77ff1319b8f78036ba853b370354",
+    ".opencode/skills/codebase-audit/references/11_profilovani_sql_dotazu.md": "ffe596befff7bf2b7a6dd1bf9e27c5a45495864362f17a3df5a783e3ab8e3bbe",
+    ".opencode/skills/codebase-audit/references/12_nativni_windows_vykon.md": "2dd856a2bc8c8233cb17f0662b0a78324ea63c5a096d88d215c0f9231e30ba14",
+    ".opencode/skills/codebase-audit/references/README.md": "0ddd349c1718855f816be068ce242d319d357e2f54e105b36de8f7b5df5c6427",
+    ".opencode/skills/codebase-audit/scripts/audit_scan.py": "f618db2b4e06c5fac093a235ee455e57f0f274f125d03c4c2a307c1bbf4d95b0",
+    ".opencode/skills/codebase-audit/SKILL.md": "0aed38c8092f6c678e1b0045107ea481c17fff05a98a5846e634269f098d5a57"
+  },
+  "repository_metadata": {
+    "AGENTS.md": "d2194cab0be6abadffc7c756aac9347c2f8d156100c244fcf8d55c49e5b7d7bf",
+    "README.md": "72b6396baa449bf81ac315c25541646144c395f4b0653dc9f1790b811a9e47c8",
+    "opencode.json": "9099bd290068f23a83d394f39b66aa2a5a289fb1fa3f36b0aabfdbdb5006df76",
+    "rules/00_global_rules.md": "2c86441205d43146efdbf041154392fb59ef298a7e3cf1bf967ca07e40bdb659",
+    "rules/01_core_protocol.md": "8dc20a744af46f22da0d6425b9e1ea88536064808e82ddc9a29534cef10da9dc",
+    "rules/02_universal_rules.md": "335a1125b9e58f39c5026fe4f4d618414b8be2f3512e31ca1bf4d411d6a98ec8"
+  }
+}

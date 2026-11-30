@@ -1,128 +1,108 @@
-# Codebase Audit Framework & Agent Protocol 🛡️⚡
+# Codebase Audit Framework
 
-> **Kompletní produkční sada auditních metodik, statických skenerů a globálních pravidel pro AI vývojové asistenty (OpenCode & Google Antigravity).**
+Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí, konzistentní pravidla důkazů a lehký heuristický skener v Pythonu bez externích závislostí.
 
-Tento repozitář obsahuje ucelenou sadu 11 auditních šablon, rychlý statický analyzátor a striktní procesní pravidla garantující, že AI agent provádí analýzy na základě reálných důkazů (`soubor:řádek`), nezpůsobuje regrese a nepouští se do změn kódu bez předchozího otestování.
+**Framework revision: 2.0.0.** Audit je vždy nejdřív read-only. Report odděluje skutečné nálezy, statické kandidáty, měření a neověřitelné stavy; automatická oprava začíná až po schválení. Skener ani checklist nejsou bezpečnostní, právní ani WCAG certifikací.
 
----
-
-## 📋 Obsah repozitáře
+## Obsah
 
 ```text
-├── AGENTS.md                        # Nativní instrukce a pravidla pro OpenCode & agenty
-├── opencode.json                    # Konfigurace instrukcí pro OpenCode CLI / IDE
-├── skills/
-│   └── codebase-audit/
-│       ├── SKILL.md                 # Hlavní instrukční soubor pro AI agenty
-│       ├── scripts/
-│       │   └── audit_scan.py        # Rychlý Python skener pro statickou kontrolu
-│       └── references/              # 11 specializovaných auditních šablon
-│           ├── README.md            # Návod k použití a procesní řetězec
-│           ├── 01_bezpecnost.md     # OWASP 2025, Auth, CSRF, CSP, Injekce
-│           ├── 02_databaze.md       # SQL, NoSQL (MongoDB), Redis cache, Fronty
-│           ├── 03_testovani.md      # Testovací pyramida (Backend Unit/Integrace + Frontend E2E)
-│           ├── 04_vykon.md          # Latence, memory leaky, DOM thrashing, Async
-│           ├── 05_kvalita_kodu.md   # SOLID, DRY, mrtvý kód, architektura
-│           ├── 06_ux_ui.md          # Ergonomie, formuláře, loading states
-│           ├── 07_pristupnost.md    # WCAG 2.2 AA, klávesnice, kontrast
-│           ├── 08_dokumentace.md    # README, API docs, deployment manuál
-│           ├── 09_devops_cicd.md    # GitHub Actions, Docker, secret leakage
-│           ├── 10_compliance_privacy.md # GDPR, PII v logách, cookie consent
-│           └── 11_profilovani_sql_dotazu.md # EXPLAIN QUERY PLAN, temp B-tree, indexy, mmap
-└── rules/
-    ├── 00_global_rules.md           # Povinné testování & evidence before assertions
-    ├── 01_core_protocol.md          # Read -> Understand -> Apply metodika
-    └── 02_universal_rules.md        # Clean Code & komunikační standardy
+├── AGENTS.md                         # P0 pravidla a použití @codebase-audit
+├── opencode.json                     # Pouze projektové instruction cesty
+├── framework.json                    # Revize a SHA-256 vlastněných zdrojů
+├── rules/                            # Proporcionální testování a protokol
+├── .opencode/skills/codebase-audit/
+│   ├── SKILL.md                      # Nativně objevilný skill
+│   ├── scripts/audit_scan.py         # Kandidáti, ne důkaz bezpečnosti
+│   └── references/                   # 11 oblastí + volitelný Windows návod
+└── tests/                            # Skener, zdroje a sandbox instalace
 ```
 
----
+Přehled oblastí a jejich výběr je v [references/README.md](.opencode/skills/codebase-audit/references/README.md). Nativní instalace do existujícího checkoutu používá `.opencode/skills/codebase-audit/SKILL.md`; žádný globální soubor se při checkoutu nepřepisuje.
 
-## 🎯 11 Auditních pilířů
+## Použití v OpenCode
 
-| # | Oblast | Šablona | Hlavní zaměření |
-| :-: | :--- | :--- | :--- |
-| **01** | **Bezpečnost** | [`01_bezpecnost.md`](skills/codebase-audit/references/01_bezpecnost.md) | OWASP Top 10, autentizace, session, RBAC, SQLi, XSS, CSRF, rate limit |
-| **02** | **DevOps & CI/CD** | [`09_devops_cicd.md`](skills/codebase-audit/references/09_devops_cicd.md) | GitHub Actions, Docker (root vs non-root), secrety v CI, lockfile integrita |
-| **03** | **Databáze & Data** | [`02_databaze.md`](skills/codebase-audit/references/02_databaze.md) | Schéma, cizí klíče, transakce, NoSQL (MongoDB), Redis TTL, RabbitMQ fronty |
-| **04** | **Soukromí & GDPR** | [`10_compliance_privacy.md`](skills/codebase-audit/references/10_compliance_privacy.md) | PII v logách, právo na výmaz, consent gating, audit trail |
-| **05** | **Testování (Backend & E2E)** | [`03_testovani.md`](skills/codebase-audit/references/03_testovani.md) | Testovací pyramida, backend unit/integrace, Playwright E2E, eliminace regresí |
-| **06** | **Výkon** | [`04_vykon.md`](skills/codebase-audit/references/04_vykon.md) | Latence backendu, memory leaky, DOM layout thrashing, unblocking event loop |
-| **07** | **Profilování & Optimalizace SQL** | [`11_profilovani_sql_dotazu.md`](skills/codebase-audit/references/11_profilovani_sql_dotazu.md) | Prováděcí plány (EXPLAIN QUERY PLAN), temp B-tree, mmap, latence 99. percentilu |
-| **08** | **Kvalita kódu** | [`05_kvalita_kodu.md`](skills/codebase-audit/references/05_kvalita_kodu.md) | SOLID principy, DRY, mrtvý kód, typová bezpečnost, technický dluh |
-| **09** | **UX & UI** | [`06_ux_ui.md`](skills/codebase-audit/references/06_ux_ui.md) | Navigace, validace formulářů, zpětná vazba, chybová hlášení, empty states |
-| **10** | **Přístupnost (a11y)** | [`07_pristupnost.md`](skills/codebase-audit/references/07_pristupnost.md) | WCAG 2.2 AA, navigace z klávesnice, čtečky obrazovky, barevný kontrast |
-| **11** | **Dokumentace** | [`08_dokumentace.md`](skills/codebase-audit/references/08_dokumentace.md) | README, setup instrukce, API dokumentace, deployment manuál |
+Projektový skill je v tomto repozitáři objeven nativně pod ID `codebase-audit`. Vyžádej si audit a případně explicitně načti `@codebase-audit`. Vlastní podpůrné reference se načítají podle relevance z base directory skillu; samotné vyvolání je nezkopíruje všechny do kontextu.
 
----
+V jiném projektu lze složku `.opencode/skills/codebase-audit` zkopírovat pouze do dosud nepoužitého cíle `.opencode/skills/codebase-audit`. Pokud cíl existuje, nepřepisuj jej příkazem `Copy-Item -Force`; nejprve zjisti jeho vlastnictví a použij spravovanou aktualizaci. `opencode.json` z repozitáře je projektová konfigurace — **nikdy jej nekopíruj přes globální `opencode.json(c)`**.
 
-## ⚡ Rychlý statický skener (`audit_scan.py`)
-
-Součástí frameworku je samostatný Python skript pro okamžitou prověrku projektu bez externích závislostí:
+```powershell
+# PowerShell: bezpečné ruční přidání do nepoužitého cíle
+$source = 'C:\cesta\codebase-audit-framework\.opencode\skills\codebase-audit'
+$destination = 'C:\cesta\projekt\.opencode\skills\codebase-audit'
+if (Test-Path -LiteralPath $destination) { throw 'Cíl již existuje; nepřepisuj cizí skill.' }
+New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+Copy-Item -LiteralPath $source -Destination $destination -Recurse
+```
 
 ```bash
-python skills/codebase-audit/scripts/audit_scan.py /cesta/k/projektu
+# Bash: stejně bezpečné ruční přidání do nepoužitého cíle
+set -euo pipefail
+source="$HOME/cesta/codebase-audit-framework/.opencode/skills/codebase-audit"
+destination="$HOME/cesta/projekt/.opencode/skills/codebase-audit"
+[ ! -e "$destination" ] || { echo 'Cíl již existuje' >&2; exit 1; }
+mkdir -p "$(dirname "$destination")"
+cp -R "$source" "$destination"
 ```
 
-Skener automaticky detekuje:
-- Otevřené síťové vystavení (`0.0.0.0`) bez autentizace
-- Příkazy spouštěné přes `subprocess` s rizikovým `shell=True`
-- Volání `subprocess.run` bez explicitního `timeout` (hrozba DoS a zablokování vláken)
-- Nebezpečnou deserializaci (`pickle.loads`, `eval`)
-- Dockerfile běžící pod neprivilegovaným uživatelem vs. `root`
-- Nepinnuté GitHub Actions tagy náchylné k Supply Chain útokům
+Globální instalace zachovává cizí nastavení i instrukce. Používá označený blok v globálním `AGENTS.md` a vlastněný skill v `~/.config/opencode/skills/codebase-audit`. Spravovaný PowerShell installer a jeho sandbox testy jsou součástí revizované integrace; vždy nejprve spusť náhled:
 
----
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1
+```
 
-## 🧠 Globální pravidla agenta (Agent Rules)
+Pouze explicitní `-Apply` zapisuje. Odinstalace má stejný náhledový výchozí režim a ke změně vyžaduje `-Uninstall -Apply`; `opencode.json(c)` ani ostatní cizí soubory instalátor nemění.
 
-Základní filozofie, kterou tento repozitář prosazuje pro spolupráci s AI agenty:
+```powershell
+# Pouze náhled bez zápisů
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1
 
-1. **Evidence Before Assertions:** Agent nesmí tvrdit, že kód funguje, dokud fyzicky nespustí testy a neověří jejich 100% průchod.
-2. **Striktní READ-ONLY při auditu:** Při analýze agent pouze čte kód a reportuje nálezy s přesným odkazem `soubor:řádek`. Neupravuje ani řádek kódu bez předchozího schválení uživatelem.
-3. **Prioritní řetězec:** Opravy se vždy provádějí v logických dávkách: nejdříve bezpečnost a databáze, poté testovací záchranná síť, a teprve poté refaktoring.
+# Instalace nebo plánovaná aktualizace
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1 -Apply
 
----
+# Náhled a samotná odinstalace
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1 -Uninstall
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-opencode.ps1 -Uninstall -Apply
+```
 
-## 📥 Jak integrovat
+Vstupní wrapper předává operace Python 3.10+ stdlib enginu `scripts/install_opencode.py`. Všechny kandidátské payloady se nejprve porovnají proti manifestu a kontrola vlastnictví pokrývá celý skill strom, nikoli jen existenci adresáře.
 
-### 1. OpenCode (`opencode`)
-OpenCode automaticky detekuje instrukce a pravidla v kořeni repozitáře i globálně:
+- `Apply` přidává pouze managed blok do globálního `AGENTS.md`; všechny tři pravidlové dokumenty zachovává v bloku podle jejich zdrojových bajtů. Původní prefix/suffix souboru, BOM, CRLF/LF i stav bez koncového newline se dohledají a zachovají. Existující nebo nevalidní UTF-16 vstup se odmítne, nikoli automaticky překóduje.
+- Opětovné spuštění beze změn nevytváří novou transakci. Aktualizace maže jen soubory, které byly v předchozím manifestu a souhlasí s jeho hašem. Chybějící managed soubor nebo blok se opraví jen proti platnému manifestu a ownership důkazům; modifikovaný či nepopsaný extra soubor nebo adresář transakci zablokuje. Prázdný existující skill root bez validního ownership stavu se nikdy neadoptuje.
+- Odinstalace odstraní jen byte-souhlasící skill payload a managed blok. Jakýkoli drift, extra soubor, upravená AGENTS baseline nebo chybějící payload znamená celkové přerušení před mutací.
+- Před každým zápisem se znovu kontroluje identita cíle i ancestor/reparse hranice. U existujících souborů se ověří očekávané bajty a file identity pod deny-write handlem na Windows a whole-file `flock` na POSIX; náhrada probíhá z ověřeného same-volume staging přes Windows `ReplaceFileW` s nulovými replace flags, jinde přes `os.replace`. Nepoužívá se `REPLACEFILE_WRITE_THROUGH`, protože Microsoft tuto hodnotu označuje jako nepodporovanou. Ani `ReplaceFileW` není prezentován jako durability záruka: jeho dokumentované chybové stavy mohou vyžadovat dohledání jmen souborů a transaction journal zůstává fail-closed. Smazání ověřuje očekávaný obsah pod stejnou hranicí. State a uložená AGENTS baseline používají snapshot z plánování, nikoli později znovu načtené neověřené bajty. Nejde o slib ochrany proti procesu či administrátorovi obcházejícímu filesystem pravidla ani o dokonalou single-file či multi-file crash atomicitu; staged name replacement a rollback handled exceptions jsou oddělené mechanismy. Zbývající OS race mezi poslední kontrolou a názvovou operací a nepodporované filesystem operace selžou uzavřeně podle dostupných kontrol. Rollback detekuje konflikt a pozdější obsah nepřepíše.
+- `.codebase-audit-framework` obsahuje hash manifest, transaction journaly a lokální zálohy. `UNINSTALLED` a historie se po odinstalaci zachovají; nová instalace ovšem začíná jako nová transakce. U `ROLLBACK_CONFLICT` další spuštění vyžaduje manuální dohledání stavu, ne slepé přepsání.
+- Reparse test je na Windows pouze v unikátním `caf-installer-test-*` rootu. Veřejné přepínače `-Test*` slouží výhradně pro izolované sandbox failure injection testy, ne pro normální globální instalaci.
 
-* **Projektová integrace:**
-  - Ponechej soubory `AGENTS.md` a `opencode.json` v kořenu tvého projektu.
-  - Pro načítání skillů nakopíruj složku skillu do `.opencode/skills/`:
-    ```bash
-    mkdir -p .opencode/skills
-    cp -r skills/codebase-audit .opencode/skills/
-    ```
-  - OpenCode skilly automaticky objeví a načítá on-demand při požadavku na audit libovolné oblasti.
+## Volitelný heuristický skener
 
-* **Globální konfigurace pro všechny projekty:**
-  - Zkopíruj `AGENTS.md` a skill do globálního adresáře OpenCode:
-    - **Windows:**
-      ```powershell
-      Copy-Item "AGENTS.md" "$env:USERPROFILE\.config\opencode\" -Force
-      Copy-Item "skills\codebase-audit" "$env:USERPROFILE\.config\opencode\skills\" -Recurse -Force
-      ```
-    - **Linux / macOS:**
-      ```bash
-      cp AGENTS.md ~/.config/opencode/
-      cp -r skills/codebase-audit ~/.config/opencode/skills/
-      ```
+Nejprve si projdi projekt a vyber relevantní referenční oblasti. Skener spouštěj pouze tehdy, je-li spuštění procesu povoleno a užitečné:
 
-### 2. Google Antigravity
-Zkopíruj složku `skills/codebase-audit` do tvého konfiguračního adresáře:
+```powershell
+python -B .opencode\skills\codebase-audit\scripts\audit_scan.py C:\cesta\k\projektu
+```
 
-* **Windows:**
-  ```powershell
-  Copy-Item -Path "skills\codebase-audit" -Destination "$env:USERPROFILE\.gemini\config\skills\" -Recurse -Force
-  ```
-* **Linux / macOS:**
-  ```bash
-  cp -r skills/codebase-audit ~/.gemini/config/skills/
-  ```
+- Python (`ast`) pozná vybraná volání `subprocess`, `eval` a `pickle` včetně importovaných aliasů.
+- Dockerfile posuzuje efektivního uživatele poslední stage, včetně známého aliasu předchozí stage. Neznámý výraz uživatele není důkaz non-root nastavení.
+- Externí GitHub Actions porovnává s plným 40místným commit SHA; komentáře a lokální akce ignoruje.
+- Hlásí pouze kandidáty k manuálnímu ověření toku dat a kontextu. `shell=True` nebo `0.0.0.0` samo o sobě neprokazuje injekci či chybějící autentizaci.
+- Nečte skutečné `.env`; příklady `.env.example` jsou povoleny. Vývojové/build adresáře přeskakuje. Parsovací a čtecí chyby nikdy nepotlačuje jako čistý projekt.
+- Podporované textové extenze jsou `.py`, `.js`, `.ts`, `.jsx`, `.tsx`, `.yml`, `.yaml`, `.json`, `Dockerfile` a `.env.example`. `.php` se nečte, protože pro něj scanner nemá podporovaná pravidla.
+- Python AST aliasy jsou rychlý statický kandidát, ne kompletní scope resolution/data-flow analýza; lokální shadowing může změnit výsledek. JavaScript maskuje komentáře/stringy jen heuristicky, nikoli kompletním JS parserem. `Popen` vyžaduje kontrolu `wait()`/`communicate(timeout=...)`, nikoli falešný `Popen(timeout=...)` konstruktor.
+- Docker kontroluje známý stage alias a deklarovaný `USER`, neefektivního uživatele staženého obrazu ani jeho user mapu. Lokální akce se liší od externího `uses`; Docker digest se neshoduje s 40hex action commit kontrolou.
 
----
+Návratový kód `0` znamená **kompletní scan**, i pokud obsahuje kandidáty. Kód `2` znamená neplatný kořen či `INCOMPLETE` po chybě čtení/parsování. Výstup uvádí počet objevených a skenovaných souborů a chyb. Nula kandidátů mezi úspěšně skenovanými soubory není důkaz bezpečnosti.
 
-## 📄 Licence
-Tento framework je k dispozici pro osobní a komerční vývojové účely.
+Rozhraní `scan_project(root_path)` zůstává kompatibilní se seznamem nálezů. Nové `scan(Path(root_path))` vrací také počty a chyby; `main()` obsahuje překlad do CLI návratového stavu.
+
+## Vývoj a ověření
+
+Python 3.10+ a PowerShell bez balíčkových závislostí. Testy běží na dočasných souborech a sandboxovaném `ConfigRoot`, nikdy nejprve proti skutečné globální konfiguraci. Release sandbox vyžaduje nula failed i nula skipped; jakýkoli skip vrací nonzero, protože neprovedený reparse fixture se nesmí vydávat za ověřenou bezpečnostní kontrolu.
+
+```powershell
+python -B -m unittest discover -s tests -p "test_*.py" -v
+python -B tests\framework_support.py
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-opencode.Tests.ps1
+```
+
+U každé změny ověř dotčené chování a všechny relevantní vrstvy; nepožaduj automaticky frontend E2E pro backend skript nebo spuštění procesů během read-only auditu. U významných externích rozhraní uplatni **Verified Beyond Mocks** z referenční oblasti 03: mock ověřuje svůj model, minimální vhodný real dependency/integration důkaz má vlastní stav a nedostupný externí rozsah zůstává `not verified / not run`, nikoli implicitní PASS. Před vydáním aktualizuj `framework.json` deterministickým generátorem a nezávadný diff zkontroluj `git diff --check`. Hash cizí globální konfigurace není součástí veřejného manifestu.
