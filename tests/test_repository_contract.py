@@ -1,5 +1,7 @@
+import hashlib
 import json
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -50,6 +52,34 @@ class RepositoryContractTests(unittest.TestCase):
         self.assertEqual(set(metadata), expected)
         for digest in metadata.values():
             self.assertRegex(digest, re.compile(r"^[0-9a-f]{64}$"))
+
+    def test_hashed_sources_have_lf_checkout_policy(self):
+        # Catches platform-dependent checkout bytes invalidating source ownership hashes.
+        manifest = json.loads((ROOT / "framework.json").read_text(encoding="utf-8"))
+        sources = [*manifest["files"], *manifest["repository_metadata"]]
+        result = subprocess.run(
+            ["git", "check-attr", "eol", "--", *sources],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), len(sources))
+        for line in result.stdout.splitlines():
+            with self.subTest(attribute=line):
+                self.assertTrue(line.endswith(": eol: lf"), line)
+
+    def test_manifest_hashes_canonical_lf_sources(self):
+        # Catches mixing CRLF and LF hashes in the release manifest.
+        manifest = json.loads((ROOT / "framework.json").read_text(encoding="utf-8"))
+        entries = {**manifest["files"], **manifest["repository_metadata"]}
+        for relative_path, expected_digest in entries.items():
+            with self.subTest(source=relative_path):
+                source_bytes = (ROOT / relative_path).read_bytes().replace(b"\r\n", b"\n")
+                actual_digest = hashlib.sha256(source_bytes).hexdigest()
+                self.assertEqual(actual_digest, expected_digest)
 
     def test_project_configuration_and_revision_are_valid(self):
         config_path = ROOT / "opencode.json"
