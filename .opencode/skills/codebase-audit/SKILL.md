@@ -1,16 +1,18 @@
 ---
 name: codebase-audit
 description: >-
-  Use this skill whenever the user asks to perform an audit, code review, security analysis,
-  database review, query profiling & optimization, audit testů / testování, test suite check (Backend & E2E), performance inspection, code quality/refactoring audit,
-  UX/UI evaluation, accessibility (WCAG a11y) audit, DevOps/CI/CD review, compliance audit, or documentation review on a project.
+  Use when the user asks for audit/code review, security analysis, database review,
+  query profiling & optimization, audit testů/testování (Backend & E2E), performance,
+  code quality/refactoring, UX/UI, WCAG/a11y, DevOps/CI/CD, compliance/privacy, documentation,
+  “vizuální audit webu”, “vizuální kontrola všech stránek”,
+  a visual website/full-site browser audit, or approved remediation from a prior visual-audit report.
 ---
 
 # Codebase Audit Framework
 
 **Framework revision: 2.0.0**
 
-Auditní skill pro doménově přizpůsobenou read-only analýzu projektu, doložené nálezy a prioritizovaný plán náprav. Původní 11 oblastí zůstává zachováno; Windows/native reference se používá jen při relevantním backendovém/filesystem workloadu.
+Auditní skill pro doménově přizpůsobenou read-only analýzu projektu, doložené nálezy a prioritizovaný plán náprav. Původních 11 oblastí zůstává zachováno; specializované reference se používají jen při relevantním Windows/native nebo vizuálním browser workloadu.
 
 ## Závazný režim auditu
 
@@ -64,12 +66,13 @@ Závěr **ZERO FINDINGS** vždy uveď s rozsahem, například `zero actionable s
 | 10 Compliance & Soukromí | [10_compliance_privacy.md](./references/10_compliance_privacy.md) | Technický privacy-gap review, PII, logy, retence, consent |
 | 11 SQL profilování | [11_profilovani_sql_dotazu.md](./references/11_profilovani_sql_dotazu.md) | Engine-specifické plány, latence, indexy, streaming |
 | Volitelná Windows/native optimalizace | [12_nativni_windows_vykon.md](./references/12_nativni_windows_vykon.md) | Specialized cleanup/filesystem profiling, capture vs. fresh bezpečnostní gates |
+| Volitelný vizuální audit webu | [13_visualni_audit.md](./references/13_visualni_audit.md) | Vizuální audit webu, visual website/full-site browser review, route × viewport coverage a schválené opravy |
 
 Podpůrné soubory se nenačítají automaticky s hlavním skillem. Načti pouze zvolenou referenci relativně k base directory zjištěnému nativním `codebase-audit` načtením; použij [přehled referencí](./references/README.md) a podrobný mechanismus zvolené oblasti.
 
 ## Postup
 
-1. **Scope a aplikovatelnost:** identifikuj projekt, cíl auditovaných rolí, relevantní plochy a nepřístupné zdroje; u full auditu udržuj pořadí podle skutečného rizika, ne automaticky všechny oblasti pro každý projekt.
+1. **Scope a aplikovatelnost:** identifikuj projekt, cíl auditovaných rolí, relevantní plochy a nepřístupné zdroje; u full auditu udržuj pořadí podle skutečného rizika, ne automaticky všechny oblasti pro každý projekt. Při explicitním vizuálním/full-site browser auditu načti specializaci 13 spolu s relevantními oblastmi 06 a 03, ne pouze obecnou statickou kontrolu.
 2. **Podezření → důkaz:** hledej konkrétní cesty selhání. Ověřuj kontext implementace a rozděl chybu, riziko a návrh experimentu; nevybírej nálezy jen podle keywordů.
 3. **Volitelný skener:** až když je spuštění Pythonu autorizováno a klasické hledání nestačí, spusť `scripts/audit_scan.py <project_root>` relativně k této skill základně. `0` = kompletní scan, `2` = incomplete/error. Ani `0 matches` neznamená bezpečný projekt. Reálné `.env` se nečte.
 4. **Report:** scope/evidence coverage, sažba závažnosti podle dopadu a ověřitelnosti, matice ID + source/evidence kind + scénář + dopad + návrh + regression risk + verification. Uveď kladné doložené stránky a vše, co nebylo spuštěno.

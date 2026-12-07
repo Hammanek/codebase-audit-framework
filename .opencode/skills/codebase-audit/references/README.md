@@ -23,8 +23,9 @@ READ-ONLY reference návazné na hlavní `SKILL.md`. Nejprve identifikuj projekt
 | Soubor | Kdy ji použít | Hlavní bezpečnostní hranice |
 | :--- | :--- | :--- |
 | [12_nativni_windows_vykon.md](12_nativni_windows_vykon.md) | **volitelná** reference pro Windows/native filesystem/cleanup procesy včetně mechanismů probíraných u W11 Deep Cleaner | Capture vs. fresh final mutation gate, per-path reparse/ancestor/process, bounded cancellation/drain, shell/multi-path audit, DISM exclusivity, bez reálných destruktivních benchmarků |
+| [13_visualni_audit.md](13_visualni_audit.md) | „vizuální audit webu“, „vizuální kontrola všech stránek“ nebo full-site visual/browser review | Reálně vykreslené a prohlédnuté důkazy, route × role × viewport × state coverage, artefakty mimo projekt, žádné opravy před schválením reportu |
 
-Volitelná reference není dvanáctou povinnou součástí každého auditního režimu. W11 implementace nebo experimenty nespouštěj pouze na základě načtení této reference.
+Specializované reference nejsou povinnou součástí každého auditního režimu. W11 implementace nebo experimenty nespouštěj pouze na základě načtení reference 12. Browser review a interakce spouštěj pouze v autorizovaném rozsahu reference 13; samotné načtení není důkaz vykreslení.
 
 ## Doporučený řetězec
 

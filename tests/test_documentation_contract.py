@@ -57,6 +57,31 @@ class DocumentationContractTests(unittest.TestCase):
         self.assertIn("11", index)
         self.assertIn("voliteln", index.lower())
 
+    def test_visual_audit_is_discoverable_and_runtime_scoped(self):
+        skill = (ROOT / ".opencode" / "skills" / "codebase-audit" / "SKILL.md").read_text(encoding="utf-8")
+        self.expect(skill, "vizuální audit webu", "visual website/full-site browser audit", "13_visualni_audit.md")
+
+        text = self.text("13_visualni_audit.md")
+        self.expect(
+            text,
+            "rendered-reviewed",
+            "source-only",
+            "blocked",
+            "not run",
+            "route × role × viewport",
+            "headless",
+            "background: true",
+            "isolatedContext",
+            "OS focus",
+            "finally",
+            "vlastní taby/processy",
+            "Stop-Process -Name chrome",
+            "Report → schválení → oddělená implementace",
+            "test-driven-development",
+            "not verified/not run",
+        )
+        self.expect(self.text("README.md"), "13_visualni_audit.md")
+
     def test_local_markdown_links_and_skill_frontmatter_resolve(self):
         skill = ROOT / ".opencode" / "skills" / "codebase-audit" / "SKILL.md"
         skill_text = skill.read_text(encoding="utf-8")
@@ -67,7 +92,7 @@ class DocumentationContractTests(unittest.TestCase):
         frontmatter = "\n".join(lines[1:frontmatter_end])
         self.assertRegex(frontmatter, r"(?m)^name\s*:\s*codebase-audit\s*$")
         documents = [ROOT / "README.md", ROOT / "AGENTS.md", skill]
-        documents += [REFERENCES / name for name in AREA_NAMES + ["12_nativni_windows_vykon.md", "README.md"]]
+        documents += [REFERENCES / name for name in AREA_NAMES + ["12_nativni_windows_vykon.md", "13_visualni_audit.md", "README.md"]]
         link_pattern = re.compile(r"(?<!!)\[[^\]]+\]\(([^)]+)\)")
         for document in documents:
             self.assertTrue(document.is_file(), document)

@@ -1,6 +1,6 @@
 # Codebase Audit Framework
 
-Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí, konzistentní pravidla důkazů, metodika **Verified Beyond Mocks** a lehký heuristický skener v Pythonu bez externích závislostí.
+Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí a volitelných specializací, konzistentní pravidla důkazů, metodika **Verified Beyond Mocks** a lehký heuristický skener v Pythonu bez externích závislostí.
 
 **Framework revision: 2.0.0.** Audit je vždy nejdřív read-only. Report odděluje skutečné nálezy, statické kandidáty, mock/unit ověření, reálné dependency/integration důkazy a neověřitelné stavy; automatická oprava začíná až po schválení. Skener ani zelené mock testy nejsou důkazem bezpečnosti či shody s externí závislostí.
 
@@ -15,7 +15,7 @@ Auditní skill pro OpenCode a kompatibilní agenty: 11 základních oblastí, ko
 ├── .opencode/skills/codebase-audit/
 │   ├── SKILL.md                      # Nativně objevilný skill
 │   ├── scripts/audit_scan.py         # Kandidáti, ne důkaz bezpečnosti
-│   └── references/                   # 11 oblastí + volitelný Windows návod
+│   └── references/                   # 11 oblastí + volitelný Windows a vizuální browser návod
 └── tests/                            # Skener, zdroje a sandbox instalace
 ```
 
@@ -43,6 +43,8 @@ Rychlé unit testy zůstávají zachované a doubles se kalibrují podle skuteč
 ## Použití v OpenCode
 
 Projektový skill je v tomto repozitáři objeven nativně pod ID `codebase-audit`. Vyžádej si audit a případně explicitně načti `@codebase-audit`. Vlastní podpůrné reference se načítají podle relevance z base directory skillu; samotné vyvolání je nezkopíruje všechny do kontextu.
+
+Požadavek „vizuální audit webu“ nebo full-site visual/browser audit vybere volitelnou referenci `13_visualni_audit.md`. Vyžaduje skutečně vykreslené a prohlédnuté důkazy, `route × role × viewport × state` coverage, report před opravami a nerušivý headless/background běh s okamžitou registrací a ověřeným zavřením pouze vlastních tabů a procesů. Sdílený `background` režim sám nedokládá OS focus.
 
 V jiném projektu lze složku `.opencode/skills/codebase-audit` zkopírovat pouze do dosud nepoužitého cíle `.opencode/skills/codebase-audit`. Pokud cíl existuje, nepřepisuj jej příkazem `Copy-Item -Force`; nejprve zjisti jeho vlastnictví a použij spravovanou aktualizaci. `opencode.json` z repozitáře je projektová konfigurace — **nikdy jej nekopíruj přes globální `opencode.json(c)`**.
 
@@ -125,14 +127,15 @@ python -B tests\framework_support.py
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\install-opencode.Tests.ps1
 ```
 
-U každé změny ověř dotčené chování a všechny relevantní vrstvy; nepožaduj automaticky frontend E2E pro backend skript nebo spuštění procesů během read-only auditu. Před vydáním aktualizuj `framework.json` deterministickým generátorem `tests/write_framework_manifest.py` a diff zkontroluj `git diff --check`. Manifest obsahuje SHA-256 všech 15 souborů skill payloadu a vybraných repository metadata. Hash cizí globální konfigurace není součástí veřejného manifestu.
+U každé změny ověř dotčené chování a všechny relevantní vrstvy; nepožaduj automaticky frontend E2E pro backend skript nebo spuštění procesů během read-only auditu. Před vydáním aktualizuj `framework.json` deterministickým generátorem `tests/write_framework_manifest.py` a diff zkontroluj `git diff --check`. Manifest obsahuje SHA-256 všech 16 souborů skill payloadu a vybraných repository metadata. Hash cizí globální konfigurace není součástí veřejného manifestu.
 
 ### Ověřený stav této revize
 
-- **47/47 Python testů** a **26/26 PowerShell installer skupin**, 0 skipped.
-- Deterministický manifest odpovídá 15 souborům skill payloadu a 6 metadata souborům.
+- **50/50 Python testů** a **26/26 PowerShell installer skupin**, 0 skipped.
+- Deterministický manifest odpovídá 16 souborům skill payloadu a 6 metadata souborům.
 - Self-scan: 13 objevených a skenovaných souborů, 0 kandidátů, 0 errors; to není certifikace bezpečnosti.
 - Behaviorální evaluace externích hranic pokryla SDK objekt a výjimku, skutečný loopback HTTP transport a cleanup, reálný deferred filesystem replace a drain a opakování baseline.
+- Vizuální browser evaluace pokryla statické routes na desktopu/mobilu, parametrizovanou route s povolenou/blokovanou rolí, screenshot review, dedikovaný headless cleanup i schválenou B1 opravu s RED→GREEN regresí; `chrome-devtools` sentinel přežil success i induced-failure cleanup. Jde o izolované fixtures, nikoli důkaz produkčního webu.
 - Nativní neutral-session discovery globálního skillu ověřila base directory, revizi, čitelnost všech referencí i tří spravovaných pravidlových dokumentů.
 
-Nezávislé reviews posoudily zdroj a evidenci, samy runtime gate neopakovaly. Produkční databáze i externí služby, reálný browser/plná WCAG shoda, jiné OS/filesystems a crash/power-loss chování jsou `not verified / not run`. Volitelná reference [12_nativni_windows_vykon.md](.opencode/skills/codebase-audit/references/12_nativni_windows_vykon.md) je určená jen pro relevantní filesystem/cleanup audit; neobsahuje povolení k reálnémut čištění nebo optimalizaci konkrétní aplikace.
+Nezávislé reviews posoudily zdroj a evidenci, samy runtime gate neopakovaly. Produkční databáze i externí služby, produkční web, plná WCAG shoda, OS focus sdíleného `chrome-devtools`, jiné OS/filesystems a crash/power-loss chování jsou `not verified / not run`. Volitelná reference [12_nativni_windows_vykon.md](.opencode/skills/codebase-audit/references/12_nativni_windows_vykon.md) je určená jen pro relevantní filesystem/cleanup audit; neobsahuje povolení k reálnémut čištění nebo optimalizaci konkrétní aplikace.
